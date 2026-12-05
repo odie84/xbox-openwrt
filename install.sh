@@ -1,8 +1,7 @@
 #!/bin/sh
 set -e
 VER="0.1.0-r5"
-REPO="odie84/xbox-openwrt"
-URL="https://github.com{REPO}/releases/download/v${VER}/xbox-${VER}_aarch64.tar.gz"
+URL="https://github.com{U}/xbox-openwrt/releases/download/v${VER}/xbox-${VER}_aarch64.tar.gz"
 TMP_TAR="/tmp/xbox-${VER}_aarch64.tar.gz"
 
 echo "=== Menginstal X-box v${VER} ==="

@@ -5,7 +5,7 @@ Web Control Panel & Transparent Proxy Manager berbasis **Sing-box** dan **Mihomo
 ## Instalasi Cepat (1-Baris)
 Jalankan perintah berikut di terminal SSH router OpenWrt Anda:
 ```sh
-wget -qO- https://githubusercontent.com | sh
+wget -qO- https://githubusercontent.com{U}/xbox-openwrt/main/install.sh | sh
 ```
 
 ## Akses Web Panel

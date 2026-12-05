@@ -26,4 +26,4 @@ rm -f "${TMP_TAR}"
 chmod +x /etc/init.d/xbox /etc/xbox/scripts/* /etc/xbox/bin/* 2>/dev/null || true
 /etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
 /etc/init.d/xbox enable && /etc/init.d/xbox start
-echo "=== Instalasi Selesai! Buka http://$(uci get network.lan.ipaddr 2>/dev/null || echo 192.168.1.1)/xbox-bento/ ==="
+echo "=== Instalasi Selesai! Buka http://$(uci get network.lan.ipaddr 2>/dev/null | cut -d/ -f1 || echo 192.168.1.1)/xbox-bento/ ==="

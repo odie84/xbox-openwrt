@@ -7,10 +7,16 @@ TMP_TAR="/tmp/xbox-${VER}_aarch64.tar.gz"
 echo "=== Menginstal X-box v${VER} ==="
 if command -v apk >/dev/null 2>&1; then
   apk update
-  apk add uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-json php8-mod-curl curl ca-bundle kmod-nft-tproxy kmod-tun ip-full
+  apk add uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-curl curl ca-bundle kmod-nft-tproxy kmod-tun ip-full
 elif command -v opkg >/dev/null 2>&1; then
   opkg update
-  opkg install uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-json php8-mod-curl curl ca-bundle kmod-nft-tproxy kmod-tun ip-full
+  opkg install uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-curl curl ca-bundle kmod-nft-tproxy kmod-tun ip-full
+fi
+
+# Pastikan interpreter .php terdaftar di uhttpd
+if ! uci -q get uhttpd.main.interpreter | grep -q "php-cgi"; then
+  uci add_list uhttpd.main.interpreter=".php=/usr/bin/php-cgi"
+  uci commit uhttpd
 fi
 
 wget -O "${TMP_TAR}" "${URL}" || curl -fL "${URL}" -o "${TMP_TAR}"

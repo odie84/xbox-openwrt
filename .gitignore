@@ -5,3 +5,4 @@ etc/xbox/run/*
 *.pid
 *.bak
 *.db
+*.tar.gz

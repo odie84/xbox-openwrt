@@ -11,7 +11,7 @@ Web Control Panel & Transparent Proxy Manager berbasis **Sing-box** dan **Mihomo
 ## Cara Instalasi (1-Baris)
 Jalankan perintah berikut di terminal SSH router OpenWrt Anda (otomatis memasang dependensi dan membersihkan versi lama):
 ```sh
-wget -O- https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh | tr -d \('' ert{}\) sh
+wget -qO- https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh | sh
 ```
 
 ## Akses Web Panel
@@ -21,5 +21,5 @@ wget -O- https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh |
 ## Cara Uninstall / Menghapus (1-Baris)
 Untuk menghentikan layanan serta menghapus seluruh file dan tabel firewall X-box secara bersih, jalankan:
 ```sh
-wget -O- https://raw.githubusercontent.com/odie84/xbox-openwrt/main/uninstall.sh | tr -d \('' ert{}\) sh
+wget -qO- https://raw.githubusercontent.com/odie84/xbox-openwrt/main/uninstall.sh | sh
 ```

@@ -1,0 +1,309 @@
+{
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "hosts",
+        "tag": "hosts",
+        "predefined": {
+          "cloudflare-dns.com": [
+            "1.1.1.1",
+            "1.0.0.1",
+            "2606:4700:4700::1111",
+            "2606:4700:4700::1001"
+          ],
+          "dns.google": [
+            "8.8.8.8",
+            "8.8.4.4",
+            "2001:4860:4860::8888",
+            "2001:4860:4860::8844"
+          ],
+          "dns.adguard-dns.com": [
+            "94.140.14.14",
+            "94.140.15.15",
+            "2a10:50c0::ad1:ff",
+            "2a10:50c0::ad2:ff"
+          ],
+          "dns11.quad9.net": [
+            "9.9.9.11",
+            "149.112.112.11"
+          ]
+        }
+      },
+      {
+        "type": "https",
+        "tag": "CloudFlare-dns",
+        "detour": "Region",
+        "domain_resolver": "hosts",
+        "server": "cloudflare-dns.com"
+      },
+      {
+        "type": "https",
+        "tag": "Google-dns",
+        "detour": "Google",
+        "domain_resolver": "hosts",
+        "server": "dns.google"
+      },
+      {
+        "type": "https",
+        "tag": "Adguard-dns",
+        "detour": "Proxy",
+        "domain_resolver": "hosts",
+        "server": "dns.adguard-dns.com"
+      },
+      {
+        "type": "https",
+        "tag": "Quad9-dns",
+        "detour": "Games",
+        "domain_resolver": "hosts",
+        "server": "dns11.quad9.net"
+      },
+      {
+        "type": "https",
+        "tag": "direct-dns",
+        "domain_resolver": "hosts",
+        "server": "cloudflare-dns.com"
+      },
+      {
+        "type": "fakeip",
+        "tag": "dns-fakeip",
+        "inet4_range": "198.18.0.0/15",
+        "inet6_range": "fc00::/18"
+      }
+    ],
+    "rules": [
+      {
+        "query_type": [
+          "A",
+          "AAAA"
+        ],
+        "action": "route",
+        "server": "dns-fakeip"
+      },
+      {
+        "domain_suffix": ".lan",
+        "action": "route",
+        "server": "direct-dns"
+      },
+      {
+        "rule_set": [
+          "geosite-google"
+        ],
+        "action": "route",
+        "server": "Google-dns"
+      },
+      {
+        "rule_set": [
+          "geosite-games"
+        ],
+        "action": "route",
+        "server": "Quad9-dns"
+      },
+      {
+        "rule_set": [
+          "geosite-id"
+        ],
+        "action": "route",
+        "server": "direct-dns"
+      },
+      {
+        "clash_mode": "direct",
+        "action": "route",
+        "server": "direct-dns"
+      },
+      {
+        "clash_mode": "global",
+        "action": "route",
+        "server": "CloudFlare-dns"
+      }
+    ],
+    "final": "CloudFlare-dns",
+    "strategy": "prefer_ipv4"
+  },
+  "inbounds": [
+    {
+      "type": "tproxy",
+      "tag": "tproxy-in",
+      "listen": "0.0.0.0",
+      "listen_port": 9898
+    },
+    {
+      "type": "direct",
+      "tag": "dns-in",
+      "listen": "0.0.0.0",
+      "listen_port": 1053
+    },
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 7890
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "Proxy",
+      "outbounds": [
+        "AUTO",
+        "direct"
+      ],
+      "default": "AUTO"
+    },
+    {
+      "type": "selector",
+      "tag": "Region",
+      "outbounds": [
+        "Proxy",
+        "direct"
+      ],
+      "default": "Proxy"
+    },
+    {
+      "type": "selector",
+      "tag": "Google",
+      "outbounds": [
+        "Proxy",
+        "direct"
+      ],
+      "default": "Proxy"
+    },
+    {
+      "type": "selector",
+      "tag": "Games",
+      "outbounds": [
+        "direct",
+        "Proxy"
+      ],
+      "default": "direct"
+    },
+    {
+      "type": "urltest",
+      "tag": "AUTO",
+      "outbounds": [],
+      "url": "http://www.gstatic.com/generate_204",
+      "interval": "3m"
+    },
+    {
+      "type": "direct",
+      "tag": "direct",
+      "routing_mark": 666
+    }
+  ],
+  "route": {
+    "default_mark": 666,
+    "auto_detect_interface": true,
+    "default_domain_resolver": "direct-dns",
+    "final": "Proxy",
+    "rule_set": [
+      {
+        "tag": "geosite-ads",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-category-ads-all.srs"
+      },
+      {
+        "tag": "geosite-google",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-google.srs"
+      },
+      {
+        "tag": "geosite-games",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-category-games.srs"
+      },
+      {
+        "tag": "geosite-id",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-rule-indo.srs"
+      },
+      {
+        "tag": "geoip-id",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geoip-geoid.srs"
+      }
+    ],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "action": "route",
+        "ip_cidr": [
+          "198.18.0.0/15",
+          "fc00::/18"
+        ],
+        "outbound": "Proxy"
+      },
+      {
+        "protocol": "quic",
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "geosite-ads"
+        ],
+        "action": "reject"
+      },
+      {
+        "ip_is_private": true,
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "clash_mode": "direct",
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "clash_mode": "global",
+        "action": "route",
+        "outbound": "Proxy"
+      },
+      {
+        "rule_set": [
+          "geosite-google"
+        ],
+        "action": "route",
+        "outbound": "Google"
+      },
+      {
+        "rule_set": [
+          "geosite-games"
+        ],
+        "action": "route",
+        "outbound": "Games"
+      },
+      {
+        "rule_set": [
+          "geosite-id",
+          "geoip-id"
+        ],
+        "action": "route",
+        "outbound": "direct"
+      }
+    ]
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "0.0.0.0:9090",
+      "external_ui": "ui",
+      "default_mode": "rule"
+    },
+    "cache_file": {
+      "enabled": true,
+      "store_fakeip": true
+    }
+  }
+}

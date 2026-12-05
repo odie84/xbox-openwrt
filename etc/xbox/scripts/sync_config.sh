@@ -1,0 +1,239 @@
+#!/bin/sh
+exec php-cli -r '
+$iniFile = "/etc/xbox/setting.ini";
+$ini = @file_get_contents($iniFile) ?: "";
+
+$getVal = function($key, $def) use ($ini) {
+  if (preg_match_all("/^\s*" . preg_quote($key, "/") . "\s*=\s*[\"\x27]?([^\"\x27\r\n#]+)[\"\x27]?/m", $ini, $m) && !empty($m[1])) {
+  return trim(end($m[1]));
+  }
+  return $def;
+};
+
+$net = strtolower($getVal("network_mode", "tproxy"));
+$redirPort = (int)$getVal("redir_port", 9797);
+$tproxyPort = (int)$getVal("tproxy_port", 9898);
+$dnsPort = (int)$getVal("mihomo_dns_port", 1053);
+$dnsMode = strtolower($getVal("mihomo_enhanced_mode", "redir-host"));
+$ipv6En = ($getVal("ipv6", "false") === "true");
+$listenAddr = $ipv6En ? "::" : "0.0.0.0";
+
+// 1. SINKRONISASI SING-BOX (/etc/xbox/sing-box/config.json)
+$sbFile = "/etc/xbox/sing-box/config.json";
+if (file_exists($sbFile)) {
+  $sb = json_decode(file_get_contents($sbFile), true);
+  if (is_array($sb)) {
+    $tunAddrs = $ipv6En ? ["172.19.0.1/30", "fdfe:dcba:9876::1/126"] : ["172.19.0.1/30"];
+    $tunIn = [
+    "type" => "tun",
+    "tag" => "tun-in",
+    "interface_name" => "tun0",
+    "address" => $tunAddrs,
+    "mtu" => 1420,
+    "stack" => "gvisor",
+    "auto_route" => false,
+    "strict_route" => false
+    ];
+  $dnsIn = [
+  "type" => "direct",
+  "tag" => "dns-in",
+  "listen" => $listenAddr,
+  "listen_port" => $dnsPort
+  ];
+
+switch ($net) {
+  case "tun":
+    $sb["inbounds"] = [$tunIn, $dnsIn];
+    break;
+  case "mixed":
+    $sb["inbounds"] = [
+    ["type" => "redirect", "tag" => "redirect-in", "listen" => $listenAddr, "listen_port" => $redirPort],
+    $tunIn,
+    $dnsIn
+    ];
+    break;
+  case "enhance":
+    $sb["inbounds"] = [
+    ["type" => "redirect", "tag" => "redirect-in", "listen" => $listenAddr, "listen_port" => $redirPort],
+    ["type" => "tproxy", "tag" => "tproxy-in", "listen" => $listenAddr, "listen_port" => $tproxyPort, "network" => "udp"],
+    $dnsIn
+    ];
+    break;
+  case "redirect":
+    $sb["inbounds"] = [
+    ["type" => "redirect", "tag" => "redirect-in", "listen" => $listenAddr, "listen_port" => $redirPort],
+    $dnsIn
+    ];
+    break;
+  default:
+    $sb["inbounds"] = [
+    ["type" => "tproxy", "tag" => "tproxy-in", "listen" => $listenAddr, "listen_port" => $tproxyPort],
+    $dnsIn
+    ];
+    break;
+}
+
+$sb["inbounds"][] = [
+  "type" => "mixed",
+  "tag" => "mixed-in",
+  "listen" => "127.0.0.1",
+  "listen_port" => 7890
+];
+
+// Pastikan cache_file + store_fakeip aktif
+if (!isset($sb["experimental"]) || !is_array($sb["experimental"])) $sb["experimental"] = [];
+  $sb["experimental"]["cache_file"] = ["enabled" => true, "store_fakeip" => true];
+
+// Route & Outbounds Sing-box 1.12+
+if (!isset($sb["route"]) || !is_array($sb["route"])) $sb["route"] = [];
+  $sb["route"]["auto_detect_interface"] = true;
+  $sb["route"]["default_mark"] = 666;
+  $directDnsTag = "dns-direct";
+
+foreach ($sb["dns"]["servers"] ?? [] as $ds) {
+  $t = $ds["tag"] ?? "";
+  if (in_array($t, ["direct-dns", "dns-direct"], true)) {
+    $directDnsTag = $t;
+    break;
+  }
+}
+$sb["route"]["default_domain_resolver"] = $directDnsTag;
+
+$cleanRules = array_values(array_filter($sb["route"]["rules"] ?? [], function($r) {
+  return ($r["action"] ?? "") !== "sniff" && ($r["action"] ?? "") !== "hijack-dns";
+}));
+$sb["route"]["rules"] = array_merge(
+  [["action" => "sniff"], ["protocol" => "dns", "action" => "hijack-dns"]],
+  $cleanRules
+);
+
+if (isset($sb["outbounds"]) && is_array($sb["outbounds"])) {
+  foreach ($sb["outbounds"] as &$ob) {
+    $t = $ob["type"] ?? "";
+    if (!in_array($t, ["selector", "urltest", "block", "dns"], true)) {
+      $ob["routing_mark"] = 666;
+      if ($t !== "direct") {
+        $ob["domain_resolver"] = $directDnsTag;
+      }
+      if (in_array($t, ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic"], true)) {
+        $ob["connect_timeout"] = "10s";
+      }
+    }
+  }
+  unset($ob);
+}
+
+// DNS Mode (fake-ip vs redir-host)
+if (!isset($sb["dns"]) || !is_array($sb["dns"])) $sb["dns"] = ["servers" => [], "rules" => []];
+  unset($sb["dns"]["fakeip"]);
+  $servers = array_values(array_filter($sb["dns"]["servers"] ?? [], function($s) {
+    return ($s["type"] ?? "") !== "fakeip" && !in_array($s["tag"] ?? "", ["dns-fakeip", "fakeip"], true);
+  }));
+  $dnsRules = array_values(array_filter($sb["dns"]["rules"] ?? [], function($r) {
+    return !in_array($r["server"] ?? "", ["dns-fakeip", "fakeip"], true);
+  }));
+
+if ($dnsMode === "fake-ip") {
+  $servers[] = [
+  "type" => "fakeip",
+  "tag" => "dns-fakeip",
+  "inet4_range" => "198.18.0.0/15",
+  "inet6_range" => "fc00::/18"
+  ];
+  array_unshift($dnsRules, ["query_type" => ["A", "AAAA"], "action" => "route", "server" => "dns-fakeip"]);
+} else {
+  $existingTags = array_values(array_filter(array_column($servers, "tag"), function($t) { return $t !== "hosts"; }));
+  $remoteTag = "dns-remote";
+  foreach ($servers as $s) {
+    if (in_array($s["tag"] ?? "", ["CloudFlare-dns", "dns-proxy", "dns-remote", "remote-dns"], true)) {
+      $remoteTag = $s["tag"];
+      break;
+    }
+  }
+  if (empty($sb["dns"]["final"]) || !in_array($sb["dns"]["final"], $existingTags, true)) {
+    $sb["dns"]["final"] = in_array($remoteTag, $existingTags, true) ? $remoteTag : ($existingTags[0] ?? "direct-dns");
+  }
+}
+$sb["dns"]["servers"] = $servers;
+$sb["dns"]["rules"] = $dnsRules;
+
+// Sinkronisasi route rule untuk Fake-IP
+$sb["route"]["rules"] = array_values(array_filter($sb["route"]["rules"], function($r) {
+  return !in_array("198.18.0.0/15", $r["ip_cidr"] ?? [], true);
+  }));
+if ($dnsMode === "fake-ip") {
+  $proxyTag = "PROXY";
+  foreach ($sb["outbounds"] ?? [] as $ob) {
+    if (($ob["type"] ?? "") === "selector") { $proxyTag = $ob["tag"]; break; }
+    }
+    array_splice($sb["route"]["rules"], 2, 0, [["action" => "route", "ip_cidr" => ["198.18.0.0/15", "fc00::/18"], "outbound" => $proxyTag]]);
+    }
+
+    if (isset($sb["experimental"])) {
+      $_exp = $sb["experimental"];
+      unset($sb["experimental"]);
+      $sb["experimental"] = $_exp;
+    }
+    file_put_contents($sbFile, json_encode($sb, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
+  }
+}
+
+// 2. SINKRONISASI MIHOMO (/etc/xbox/mihomo/config.yaml)
+$mhFile = "/etc/xbox/mihomo/config.yaml";
+if (file_exists($mhFile)) {
+    $yaml = file_get_contents($mhFile);
+    $tunEn = ($net === "tun" || $net === "mixed") ? "true" : "false";
+    $ipv6Str = $ipv6En ? "true" : "false";
+
+    // Hapus kunci top-level duplikat
+    $yaml = preg_replace("/^(bind-address|mixed-port|tproxy-port|redir-port|routing-mark|geodata-loader|auto-detect-interface|find-process-mode|allow-lan|mode|log-level|ipv6|external-controller|external-ui):.*\n?/m", "", $yaml);
+
+    // Hapus blok tun: lama
+    $yaml = preg_replace("/^tun:\s*\n(?:(?:[ \t]+.*|\s*)\n)*/m", "", $yaml);
+
+    $header = "bind-address: \"*\"\n"
+            . "mixed-port: 7890\n"
+            . "tproxy-port: " . $tproxyPort . "\n"
+            . "redir-port: " . $redirPort . "\n"
+            . "routing-mark: 666\n"
+            . "geodata-loader: memconservative\n"
+            . "auto-detect-interface: true\n"
+            . "find-process-mode: off\n"
+            . "allow-lan: true\n"
+            . "mode: rule\n"
+            . "log-level: silent\n"
+            . "ipv6: " . $ipv6Str . "\n"
+            . "external-controller: 0.0.0.0:9090\n"
+            . "external-ui: ui\n";
+
+    // Selaraskan bagian dns: dengan aman
+    $yaml = preg_replace_callback("/(^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n)*)/m", function($m) use ($dnsPort, $dnsMode, $ipv6Str) {
+        $dnsBlock = reset($m);
+        $dnsBlock = preg_replace("/^\s+listen:\s*.*/m", "  listen: 0.0.0.0:" . $dnsPort, $dnsBlock);
+        $dnsBlock = preg_replace("/^\s+enhanced-mode:\s*.*/m", "  enhanced-mode: " . $dnsMode, $dnsBlock);
+        if (preg_match("/^\s+ipv6:/m", $dnsBlock)) {
+            $dnsBlock = preg_replace("/^\s+ipv6:\s*.*/m", "  ipv6: " . $ipv6Str, $dnsBlock);
+        }
+        return $dnsBlock;
+    }, $yaml);
+
+    $tunBlock = "\ntun:\n"
+              . "  enable: " . $tunEn . "\n"
+              . "  device: tun0\n"
+              . "  stack: gvisor\n"
+              . "  inet4-address:\n"
+              . "    - 172.19.0.1/30\n"
+              . "  auto-route: false\n"
+              . "  strict-route: false\n";
+
+    $yaml = preg_replace("/^\s*-\s*IP-CIDR,(?:10\.0\.0\.0\/8|172\.16\.0\.0\/12|192\.168\.0\.0\/16),DIRECT,no-resolve\r?\n/m", "", $yaml);
+    $yaml = ltrim(rtrim($yaml));
+    if (preg_match("/^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n)*/m", $yaml)) {
+        $yaml = preg_replace("/(^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n)*)/m", "$1" . ltrim($tunBlock) . "\n", $yaml, 1);
+        $yaml = $header . "\n" . $yaml . "\n";
+    } else {
+        $yaml = $header . ltrim($tunBlock) . "\n\n" . $yaml . "\n";
+    }
+    file_put_contents($mhFile, $yaml, LOCK_EX);
+}
+'

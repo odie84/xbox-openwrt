@@ -1,0 +1,128 @@
+bind-address: "*"
+mixed-port: 7890
+tproxy-port: 9898
+redir-port: 9797
+routing-mark: 666
+geodata-loader: memconservative
+auto-detect-interface: true
+find-process-mode: off
+allow-lan: true
+mode: rule
+log-level: silent
+ipv6: false
+external-controller: 0.0.0.0:9090
+external-ui: ui
+
+unified-delay: true
+tcp-concurrent: true
+
+hosts:
+  cloudflare-dns.com:
+    - 1.1.1.1
+    - 1.0.0.1
+  dns.google:
+    - 8.8.8.8
+    - 8.8.4.4
+  dns.adguard-dns.com:
+    - 94.140.14.14
+    - 94.140.15.15
+  dns11.quad9.net:
+    - 9.9.9.11
+    - 149.112.112.11
+
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+    TLS:
+      ports: [443, 5228, 8443]
+
+dns:
+  enable: true
+  listen: 0.0.0.0:1053
+  ipv6: false
+  enhanced-mode: fake-ip
+  respect-rules: true
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  proxy-server-nameserver:
+    - tls://1.1.1.1
+    - tls://8.8.8.8
+  direct-nameserver:
+    - "https://1.1.1.1/dns-query"
+    - "https://8.8.8.8/dns-query"
+  nameserver-policy:
+    "rule-set:ads": rcode://success
+    "rule-set:google":
+      - "https://dns.google/dns-query#Google"
+    "rule-set:games":
+      - "https://dns11.quad9.net/dns-query#Games"
+    "+.id,+.co.id,+.go.id,+.ac.id":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+  nameserver:
+    - "https://cloudflare-dns.com/dns-query#Proxy"
+    - "https://dns.adguard-dns.com/dns-query#Proxy"
+
+tun:
+  enable: false
+  device: tun0
+  stack: gvisor
+  inet4-address:
+    - 172.19.0.1/30
+  auto-route: false
+  strict-route: false
+
+proxies:
+
+
+proxy-groups:
+
+
+rule-providers:
+  ads:
+    type: file
+    behavior: domain
+    format: mrs
+    path: /etc/xbox/mihomo/rule_providers/geosite-category-ads-all.mrs
+  ads-regex:
+    type: file
+    behavior: classical
+    format: yaml
+    path: /etc/xbox/mihomo/rule_providers/geosite-ads-regex.yaml
+  google:
+    type: file
+    behavior: domain
+    format: mrs
+    path: /etc/xbox/mihomo/rule_providers/geosite-google.mrs
+  games:
+    type: file
+    behavior: domain
+    format: mrs
+    path: /etc/xbox/mihomo/rule_providers/geosite-category-games.mrs
+  indo:
+    type: file
+    behavior: domain
+    format: mrs
+    path: /etc/xbox/mihomo/rule_providers/geosite-rule-indo.mrs
+  geoip-id:
+    type: file
+    behavior: ipcidr
+    format: mrs
+    path: /etc/xbox/mihomo/rule_providers/geoip-id.mrs
+
+rules:
+  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT
+  - RULE-SET,ads,REJECT
+  - RULE-SET,ads-regex,REJECT
+  - RULE-SET,google,Google
+  - RULE-SET,games,Games
+  - RULE-SET,indo,DIRECT
+  - DOMAIN-SUFFIX,id,Region
+  - RULE-SET,geoip-id,Region,no-resolve
+  - MATCH,Proxy

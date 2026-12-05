@@ -1,0 +1,676 @@
+#!/bin/sh
+export PATH="/etc/xbox/bin:$PATH"
+export GOMEMLIMIT=128MiB
+export GOGC=50
+
+scripts_dir="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$IPKG_INSTROOT/etc/xbox/setting.ini" ]; then
+  . "$IPKG_INSTROOT/etc/xbox/setting.ini"
+fi
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[1;34m'
+CYAN='\033[36m'
+NC='\033[0m'
+
+_Log() {
+  local type="$1"
+  local message="$2"
+  local timestamp level color
+  timestamp=$(date +"%I:%M:%S %p")
+
+  case "$type" in
+    info)  level="Info";    color="$GREEN"  ;;
+    debug) level="Debug";   color="$BLUE"   ;;
+    warn)  level="Warn";    color="$YELLOW" ;;
+    error) level="Error";   color="$RED"    ;;
+    *)     level="Log";     color="$NC"     ;;
+  esac
+
+  if [ -t 1 ]; then
+    printf "%b\n" "${NC}[${timestamp}]${NC} ${color}${level}:${NC} ${CYAN}${message}${NC}"
+  else
+    [ -d "$(dirname "$box_log")" ] || mkdir -p "$(dirname "$box_log")" 2>/dev/null
+    printf "%s\n" "[${timestamp}] ${level}: ${message}" | tee -a "$box_log"
+  fi
+}
+
+Info()  { _Log "info"  "$1"; }
+Debug() { _Log "debug" "$1"; }
+Warn()  { _Log "warn"  "$1"; }
+Error() { _Log "error" "$1"; }
+
+case "${bin_name}" in
+  mihomo)
+    mihomo_mode=$(awk '!/^ *#/ && /mode: / { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "rule" }' "${mihomo_config}" 2>/dev/null)
+    [ -z "${mihomo_enhanced_mode}" ] && mihomo_enhanced_mode=$(awk '!/^ *#/ && /enhanced-mode: / { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "redir-host" }' "${mihomo_config}" 2>/dev/null)
+    fake_ip_range=$(awk '!/^ *#/ && /fake-ip-range:/ { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END { if (!found) print "198.18.0.1/16" }' "${mihomo_config}" 2>/dev/null)
+    mihomo_dns_port=${mihomo_dns_port:-1053}
+    case "${network_mode}" in
+      mixed|tun)
+        tun_device=$(awk '!/^ *#/ && /^[[:space:]]*device:/ { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "tun0" }' "${mihomo_config}" 2>/dev/null)
+        [ -z "${tun_device}" ] && tun_device="tun0"
+        ;;
+    esac
+    ;;
+  sing-box)
+    sb_target="${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}"
+    case "${network_mode}" in
+      mixed|tun)
+        tun_device=$(grep -oE '"interface_name"[[:space:]]*:[[:space:]]*"[^"]+"' "${sb_target}" 2>/dev/null | awk -F'"' '{print $4}' | head -n 1)
+        [ -z "${tun_device}" ] && tun_device="tun0"
+        ;;
+    esac
+    fake_ip_range=$(awk -F'"' '/"inet4_range"/ { print $4; exit }' "${sb_target}" 2>/dev/null)
+    fake_ip6_range=$(awk -F'"' '/"inet6_range"/ { print $4; exit }' "${sb_target}" 2>/dev/null)
+    ;;
+  *)
+    Error "<${bin_name}> unknown binary."
+    exit 1
+    ;;
+esac
+
+cleanup_routing() {
+  local mark="${proxy_fwmark:-${fwmark:-0x1000000}}"
+  local tbl="${proxy_route_table:-2024}"
+
+  #Info "Cleaning up routing rules..."
+
+  while ip -4 rule del fwmark "${mark}" table "${tbl}" 2>/dev/null; do :; done
+  ip -4 route flush table "${tbl}" 2>/dev/null || true
+  ip -4 route flush cache 2>/dev/null || true
+
+  while ip -6 rule del fwmark "${mark}" table "${tbl}" 2>/dev/null; do :; done
+  ip -6 route flush table "${tbl}" 2>/dev/null || true
+  ip -6 route flush cache 2>/dev/null || true
+
+  sysctl -w net.ipv4.conf.default.rp_filter=1 >/dev/null 2>&1 || true
+  sysctl -w net.ipv4.conf.all.rp_filter=1 >/dev/null 2>&1 || true
+  sysctl -w net.ipv4.conf.all.accept_local=0 >/dev/null 2>&1 || true
+  sysctl -w net.ipv4.conf.default.accept_local=0 >/dev/null 2>&1 || true
+
+  #Debug "Cleaned up fwmark ${mark} and table ${tbl}"
+  #Info "Cleaning up routing rules completed."
+}
+
+setup_routing() {
+  local attempts=25
+  local is_tun_ready=0
+
+  case "${network_mode}" in
+    mixed|tun)
+      if [ -n "${tun_device}" ]; then
+          while [ "${attempts}" -gt 0 ]; do
+            if ip link show "${tun_device}" >/dev/null 2>&1; then
+                is_tun_ready=1
+                ip link set "${tun_device}" up 2>/dev/null
+                break
+            fi
+            sleep 0.2
+            attempts=$((attempts - 1))
+          done
+
+          if [ ${is_tun_ready} -eq 1 ]; then
+              Debug "TUN device detected and ready: (${tun_device})"
+          else
+              Warn "TUN device (${tun_device}) not detected within 5 seconds; proceeding anyway."
+          fi
+      fi
+
+      while ip -4 rule del fwmark "${proxy_fwmark}" table "${proxy_route_table}" 2>/dev/null; do :; done
+      while ip -6 rule del fwmark "${proxy_fwmark}" table "${proxy_route_table}" 2>/dev/null; do :; done
+      ip -4 route flush table "${proxy_route_table}" 2>/dev/null
+      ip -6 route flush table "${proxy_route_table}" 2>/dev/null
+
+      if ! ip -4 rule add fwmark "${proxy_fwmark}" table "${proxy_route_table}" pref "${pref}" 2>/dev/null; then
+        Error "Failed to add IPv4 rule for fwmark ${proxy_fwmark}"
+      fi
+
+      if [ "${ipv6}" = "true" ]; then
+        if ! ip -6 rule add fwmark "${proxy_fwmark}" table "${proxy_route_table}" pref "${pref}" 2>/dev/null; then
+          Error "Failed to add IPv6 rule for fwmark ${proxy_fwmark}"
+        fi
+      fi
+
+      if [ -n "${tun_device}" ] && [ ${is_tun_ready} -eq 1 ]; then
+        ip -4 route replace default dev "${tun_device}" table "${proxy_route_table}" 2>/dev/null
+        [ "${ipv6}" = "true" ] && ip -6 route replace default dev "${tun_device}" table "${proxy_route_table}" 2>/dev/null
+      fi
+
+      sysctl -w net.ipv4.ip_forward=1 >/dev/null
+      sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null
+      sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
+      sysctl -w net.ipv4.conf."${lan}".rp_filter=0 >/dev/null 2>&1 || true
+      sysctl -w net.ipv4.conf.all.forwarding=1 >/dev/null
+      
+      if [ -n "${tun_device}" ] && [ ${is_tun_ready} -eq 1 ]; then
+        sysctl -w net.ipv4.conf."${tun_device}".rp_filter=0 >/dev/null 2>&1 || true
+      fi
+      ;;
+    tproxy|enhance)
+      while ip -4 rule del fwmark "${proxy_fwmark}" table "${proxy_route_table}" 2>/dev/null; do :; done
+      ip -4 route flush table "${proxy_route_table}" 2>/dev/null
+
+      if ! ip -4 rule add fwmark "${proxy_fwmark}" table "${proxy_route_table}" pref "${pref}" 2>/dev/null; then
+          Error "Failed to add IPv4 rule for fwmark ${proxy_fwmark}"
+      fi
+      
+      if ! ip -4 route replace local 0.0.0.0/0 dev lo table "${proxy_route_table}" 2>/dev/null; then
+        Error "Failed to add IPv4 local route to table ${proxy_route_table}"
+      fi
+      
+      if [ "${ipv6}" = "true" ]; then
+        while ip -6 rule del fwmark "${proxy_fwmark}" table "${proxy_route_table}" 2>/dev/null; do :; done
+        ip -6 route flush table "${proxy_route_table}" 2>/dev/null
+
+        if ! ip -6 rule add fwmark "${proxy_fwmark}" table "${proxy_route_table}" pref "${pref}" 2>/dev/null; then
+          Error "Failed to add IPv6 rule for fwmark ${proxy_fwmark}"
+        fi
+        if ! ip -6 route replace local ::/0 dev lo table "${proxy_route_table}" 2>/dev/null; then
+        Error "Failed to add IPv6 local route to table ${proxy_route_table}"
+        fi
+      fi
+
+      sysctl -w net.ipv4.ip_forward=1 >/dev/null
+      sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null
+      sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
+      sysctl -w net.ipv4.conf."${lan}".rp_filter=0 >/dev/null 2>&1 || true
+      sysctl -w net.ipv4.conf.lo.rp_filter=0 >/dev/null 2>&1 || true
+      sysctl -w net.ipv4.conf.all.accept_local=1 >/dev/null
+      sysctl -w net.ipv4.conf.default.accept_local=1 >/dev/null
+      sysctl -w net.ipv4.conf."${lan}".accept_local=1 >/dev/null 2>&1 || true
+      sysctl -w net.ipv4.conf.lo.accept_local=1 >/dev/null 2>&1 || true
+
+      ;;
+    redirect)
+      cleanup_routing
+      sysctl -w net.ipv4.ip_forward=1 >/dev/null
+      Info "Setup routing for redirect mode completed."
+      ;;
+  esac
+}
+
+resolve_fakeip_range() {
+  case "${bin_name}" in
+    sing-box)
+      _sb_cfg="${sing_config:-/etc/xbox/sing-box/config.json}"
+      if grep -q '"fakeip"' "${_sb_cfg}" 2>/dev/null; then
+        [ -z "${fake_ip_range}" ] && fake_ip_range=$(awk -F'"' '/"inet4_range"/{print $4; exit}' "${_sb_cfg}" 2>/dev/null)
+        [ -z "${fake_ip_range}" ] && fake_ip_range="198.18.0.0/15"
+        [ -z "${fake_ip6_range}" ] && fake_ip6_range=$(awk -F'"' '/"inet6_range"/{print $4; exit}' "${_sb_cfg}" 2>/dev/null)
+      fi
+      ;;
+    mihomo)
+      _mh_cfg="${mihomo_config:-/etc/xbox/mihomo/config.yaml}"
+      [ -z "${fake_ip_range}" ] && fake_ip_range=$(awk '!/^ *#/ && /^[[:space:]]*fake-ip-range:/{gsub(/["'\'']/, "", $2); print $2; exit}' "${_mh_cfg}" 2>/dev/null)
+      [ -z "${fake_ip_range}" ] && fake_ip_range="198.18.0.1/16"
+      [ -z "${fake_ip6_range}" ] && fake_ip6_range=$(awk '!/^ *#/ && /^[[:space:]]*fake-ip6-range:/{gsub(/["'\'']/, "", $2); print $2; exit}' "${_mh_cfg}" 2>/dev/null)
+      [ -z "${fake_ip6_range}" ] && fake_ip6_range="fc00::/18"
+      ;;
+  esac
+}
+
+[ -f "/etc/xbox/scripts/nft_atomic.sh" ] && . /etc/xbox/scripts/nft_atomic.sh
+
+set_description() {
+  local status="$1"
+  local error_msg="$2"
+  local run_dir="${box_run:-/etc/xbox/run}"
+  local state_dir="${run_state:-/etc/xbox/run/state}"
+  local desc=""
+
+  case "$status" in
+    running)
+      desc="✅ Box service is running | Kernel: ${bin_name} | Proxy mode: ${proxy_mode} | Network: ${network_mode}"
+      ;;
+    stopped)
+      desc="❌ Box service has been stopped | Last kernel run: ${bin_name} | Agent is disabled"
+      ;;
+    idle)
+      desc="✨ The Box module has been loaded and is awaiting service startup."
+      ;;
+    error)
+      local current_time
+      current_time=$(date "+%Y-%m-%d %H:%M:%S")
+      [ -z "${error_msg}" ] && error_msg="Configuration error"
+      desc="⚠️ Box ${error_msg} | Time: ${current_time} | Kernel: ${bin_name} | See log for details: ${run_dir}/${bin_name}.log"
+      ;;
+    *)
+      desc="💤 status unknown"
+      ;;
+  esac
+
+  mkdir -p "${state_dir}" 2>/dev/null
+  printf '%s\n' "${desc}" > "${state_dir}/description"
+}
+
+check_logs() {
+  Info "Delete and backup the log files"
+  local run_dir="${box_run:-/etc/xbox/run}"
+  local state_dir="${run_state:-/etc/xbox/run/state}"
+  local main_log_name
+  main_log_name=$(basename "${box_log:-${run_dir}/runs.log}")
+
+  if [ -d "${run_dir}" ]; then
+    find "${run_dir}" -maxdepth 1 -type f \( \
+      -name "*.log" \
+    \) ! -name "${main_log_name}" -exec rm -f {} +
+  fi
+
+  if [ -d "${state_dir}" ]; then
+    find "${state_dir}" -maxdepth 1 -type f -name "*connected.time" ! -name "traffic.offset" -exec rm -f {} +
+  fi
+}
+
+permission() {
+  if [ ! -f "${bin_path}" ]; then
+    Error "Kernel not detected [ ${bin_name} ] in ${bin_dir}/"
+    exit 1
+  fi
+  [ -x "${bin_path}" ] || chmod 0755 "${bin_path}" 2>/dev/null
+  Info "Use the kernel ${bin_path}."
+}
+
+check_bin() {
+  if [ ! -x "${bin_path}" ]; then
+    Error "${bin_path} is not executable."
+    set_description error "The kernel is not executable."
+    exit 1
+  fi
+
+  local version_output
+  case "${bin_name}" in
+    mihomo)
+      version_output=$("${bin_path}" -v 2>/dev/null | awk 'NR==1 {print $1, $2, $3}')
+      ;;
+    *)
+      version_output=$("${bin_path}" version 2>/dev/null | awk 'NR==1 {print $1, $3}' 2>/dev/null)
+      ;;
+  esac
+
+  if [ -z "${version_output}" ]; then
+    Error "Version information for ${bin_name} failed to be retrieved."
+    set_description error "Kernel corruption"
+    exit 1
+  fi
+
+  Info "${version_output}"
+}
+
+run_bin() {
+  Info "Starting service: ${bin_name}"
+  ulimit -SHn 1000000 2>/dev/null || true
+
+  /etc/xbox/scripts/sync_config.sh
+
+  case "${bin_name}" in
+    sing-box)
+      if "${bin_path}" check -D "${box_dir}/${bin_name}" -c "${sing_config}" > "${bin_log}" 2>&1; then
+        nohup "${bin_path}" run -D "${box_dir}/${bin_name}" -c "${sing_config}" > "${bin_log}" 2>&1 &
+        PID=$!
+        printf '%s' "${PID}" > "${box_pid}"
+        sleep 1
+      else
+        Error "$(cat "${bin_log}" 2>/dev/null)"
+        Error "Configuration failed. Please check ${bin_log}."
+        exit 1
+      fi
+      ;;
+    mihomo)
+      if "${bin_path}" -t -d "${box_dir}/${bin_name}" -f "${mihomo_config}" > "${bin_log}" 2>&1; then
+        nohup "${bin_path}" -d "${box_dir}/${bin_name}" -f "${mihomo_config}" > "${bin_log}" 2>&1 &
+        PID=$!
+        printf '%s' "${PID}" > "${box_pid}"
+        sleep 1
+      else
+        Error "$(cat "${bin_log}" 2>/dev/null)"
+        Error "Configuration failed. Please check ${bin_log}."
+        exit 1
+      fi
+      ;;
+    *)
+      Error "[ ${bin_name} ] unknown binary."
+      exit 1
+      ;;
+  esac
+}
+
+bin_alive() {
+  local PID=""
+  [ -f "${box_pid}" ] && PID=$(cat "${box_pid}" 2>/dev/null)
+  if [ -z "$PID" ] || ! kill -0 "$PID" >/dev/null 2>&1; then
+    [ -f "${box_run}/${bin_name}.log" ] && Error "$(cat "${box_run}/${bin_name}.log" 2>/dev/null)"
+    Error "${bin_name} service is not running."
+    Error "Please check ${bin_name}.log for more information."
+    [ -n "$PID" ] && Error "Cleaning stale PID $PID"
+    for bin in ${bin_list:-sing-box mihomo}; do
+      killall -15 "${bin}" >/dev/null 2>&1 || pkill -15 "${bin}" >/dev/null 2>&1 || true
+    done
+    cleanup_nftables >/dev/null 2>&1 || true
+    [ -f "${box_pid}" ] && rm -f "${box_pid}"
+    exit 1
+  else
+    return 0
+  fi
+}
+
+get_dns_mode() {
+  dns_mode="unknown"
+
+  case "${bin_name}" in
+    mihomo)
+      local mh_cfg="${mihomo_config:-${box_dir:-/etc/xbox}/mihomo/config.yaml}"
+      if [ -f "${mh_cfg}" ]; then
+        local em
+        em=$(awk '!/^ *#/ && /^[[:space:]]*enhanced-mode:/ { gsub(/["'\'']/, "", $2); print $2; exit }' "${mh_cfg}" 2>/dev/null)
+        case "${em}" in
+          redir-host) dns_mode="redir-host" ;;
+          fake-ip)    dns_mode="fake-ip" ;;
+        esac
+      fi
+      ;;
+    sing-box)
+      local target_config="${sing_work_config:-${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}}"
+      if [ -f "${target_config}" ]; then
+        if busybox grep -Eq '"type"[[:space:]]*:[[:space:]]*"fakeip"|"fakeip"[[:space:]]*:[[:space:]]*\{' "${target_config}" 2>/dev/null; then
+          dns_mode="fake-ip"
+          fake_ip_range=$(busybox awk -F'"' '/"inet4_range"/ { print $4; exit }' "${target_config}" 2>/dev/null)
+          fake_ip6_range=$(busybox awk -F'"' '/"inet6_range"/ { print $4; exit }' "${target_config}" 2>/dev/null)
+          [ -z "${fake_ip_range}" ] && fake_ip_range="198.18.0.0/15"
+        else
+          dns_mode="redir-host"
+          fake_ip_range=""
+          fake_ip6_range=""
+        fi
+      fi
+      ;;
+  esac
+  export dns_mode fake_ip_range fake_ip6_range
+}
+
+start_proxy() {
+  get_dns_mode
+  set_description running
+
+  mkdir -p "${box_run}" "${run_state}"
+  : > "${box_log}"
+
+  if [ -x "/usr/bin/cpustat" ]; then
+    sys_temp=$(/usr/bin/cpustat -A)
+  else
+    sys_temp=$(awk -F': ' '/model name|Processor/ {print $2; exit}' /proc/cpuinfo 2>/dev/null)
+  fi
+  sys_tempx=$(printf '%s' "${sys_temp}" | tr -s ' ')
+
+  [ -z "${startup_timezone}" ] && startup_timezone=$(date +%Z)
+  [ -z "${startup_datetime}" ] && startup_datetime=$(date +"%Y-%m-%d")
+
+  Info "Timezone: ${startup_timezone:-WIB} | Date: ${startup_datetime}"
+  Info "Mode: ${network_mode} | DNS: ${dns_mode}"
+  Info "Module: ${sys_tempx}"
+  Info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+  case "${bin_name}" in
+    sing-box|mihomo)
+      Info "Starting service"
+      ;;
+    *)
+      Error "bin_name: [ ${bin_name} ] Undefined or unknown"
+      exit 1
+      ;;
+  esac
+
+  permission
+  check_bin
+  check_logs
+  run_bin
+
+  local count=0
+  while [ "${count}" -le 1 ]; do
+    sleep 1
+    bin_alive || break
+    count=$((count + 1))
+  done
+
+  date +%s > "${run_state}/connected.time"
+  return 0
+}
+
+stop_proxy() {
+  local run_dir="${box_run:-/etc/xbox/run}"
+  local state_dir="${run_state:-/etc/xbox/run/state}"
+  local pid_file="${box_pid:-${run_dir}/${bin_name}.pid}"
+
+  for bin in ${bin_list:-sing-box mihomo}; do
+    killall -15 "${bin}" >/dev/null 2>&1 || true
+  done
+
+  local count=0
+  while [ "${count}" -lt 5 ]; do
+    if ! pidof "${bin_name}" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.2
+    count=$((count + 1))
+  done
+
+  if pidof "${bin_name}" >/dev/null 2>&1; then
+    Warn "${bin_name} has not completely stopped; forcing termination."
+    for bin in ${bin_list:-sing-box mihomo}; do
+      killall -9 "${bin}" >/dev/null 2>&1 || true
+    done
+  fi
+
+  rm -f "${pid_file}" "${run_dir}/connected.time" "${state_dir}/connected.time" "${run_dir}"/*.old.log 2>/dev/null || true
+  ip link del tun0 2>/dev/null || true
+  if uci -q get network.xbox >/dev/null 2>&1; then
+    (sleep 1; ifdown xbox >/dev/null 2>&1; ifup xbox >/dev/null 2>&1) &
+  fi
+
+  Warn "${bin_name} is closed and the service has been stopped."
+  Info "The service has stopped."
+  set_description stopped
+}
+
+force_stop() {
+  local run_dir="${box_run:-/etc/xbox/run}"
+  local state_dir="${run_state:-/etc/xbox/run/state}"
+  local pid_file="${box_pid:-${run_dir}/${bin_name}.pid}"
+
+  Warn "Try force-closing."
+  local PID
+  PID=$(cat "${pid_file}" 2>/dev/null)
+
+  if [ -n "${PID}" ] && kill -0 "${PID}" 2>/dev/null; then
+    kill -9 "${PID}" >/dev/null 2>&1 || true
+  fi
+  killall -9 "${bin_name}" >/dev/null 2>&1 || true
+
+  if ! pidof "${bin_name}" >/dev/null 2>&1; then
+    Warn "All done—now I can rest easy."
+    rm -f "${pid_file}" "${run_dir}/connected.time" "${state_dir}/connected.time" "${run_dir}"/*.old.log 2>/dev/null || true
+  fi
+}
+
+box_etc() {
+  local fip4="none"
+  [ "${mihomo_enhanced_mode}" = "fake-ip" ] && fip4="198.18.0.0/15"
+
+  case "${bin_name}" in
+    mihomo)
+      Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}, mode: rule"
+      ;;
+    sing-box)
+      Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}"
+      ;;
+  esac
+
+  case "${network_mode}" in
+    mixed|tun)
+      if [ -z "${stack}" ]; then
+        stack=$(tun_effective_stack 2>/dev/null)
+        if [ -z "${stack}" ] && [ -f "${sing_config}" ]; then
+          stack=$(grep -o '"stack"[[:space:]]*:[[:space:]]*"[^"]*"' "${sing_config}" | head -n 1 | cut -d'"' -f4 2>/dev/null)
+        fi
+        stack="${stack:-gvisor}"
+      fi
+      Info "TUN device: [${tun_device:-tun0}], Protocol stack: ${stack}"
+      ;;
+  esac
+}
+
+probe_user_group() {
+  local PID
+  PID=$(pidof "${bin_name}" 2>/dev/null | awk '{print $1}')
+  if [ -n "${PID}" ] && [ -d "/proc/${PID}" ]; then
+    box_user=$(stat -c %U "/proc/${PID}" 2>/dev/null)
+    box_group=$(stat -c %G "/proc/${PID}" 2>/dev/null)
+    box_user="${box_user:-root}"
+    box_group="${box_group:-root}"
+    return 0
+  else
+    box_user="${box_user_group%%:*}"
+    box_group="${box_user_group#*:}"
+    return 1
+  fi
+}
+
+ensure_fw4_tun() {
+  local tun_dev="${tun_device:-tun0}"
+  command -v uci >/dev/null 2>&1 || return 0
+  if ! uci -q get firewall.xbox_tun >/dev/null 2>&1; then
+    uci -q batch << UEOF
+set firewall.xbox_tun=zone
+set firewall.xbox_tun.name='xbox_tun'
+set firewall.xbox_tun.input='ACCEPT'
+set firewall.xbox_tun.output='ACCEPT'
+set firewall.xbox_tun.forward='ACCEPT'
+set firewall.xbox_tun.masq='0'
+set firewall.xbox_tun.mtu_fix='1'
+add_list firewall.xbox_tun.device='${tun_dev}'
+set firewall.xbox_lan_tun=forwarding
+set firewall.xbox_lan_tun.src='lan'
+set firewall.xbox_lan_tun.dest='xbox_tun'
+commit firewall
+UEOF
+    /etc/init.d/firewall restart >/dev/null 2>&1 || true
+  fi
+}
+
+cleanup_fw4_tun() {
+  command -v uci >/dev/null 2>&1 || return 0
+  if uci -q get firewall.xbox_tun >/dev/null 2>&1 || nft list table inet fw4 2>/dev/null | grep -q "xbox_tun"; then
+    uci -q delete firewall.xbox_lan_tun
+    uci -q delete firewall.xbox_tun
+    uci commit firewall
+    /etc/init.d/firewall restart >/dev/null 2>&1 || true
+  fi
+}
+
+cleanup_nftables() {
+  nft flush table inet x-box 2>/dev/null || true
+  nft delete table inet x-box 2>/dev/null || true
+  rm -f "${tmp_nft:-/tmp/xbox_atomic.nft}" /tmp/xbox_atomic.nft 2>/dev/null || true
+}
+
+if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "${network_mode}" = "tproxy" ] || [ "${network_mode}" = "tun" ] || [ "${network_mode}" = "enhance" ]; then
+  case "$1" in
+    enable|renew)
+      if [ "$1" = "renew" ] && pidof "${bin_name}" >/dev/null 2>&1; then
+        Info "Refreshing routing and nftables rules for ${bin_name} (${network_mode})..."
+        get_dns_mode
+      else
+        start_proxy
+      fi
+
+      box_etc
+      probe_user_group || Error "Failed to check BOX user group. Please ensure ${bin_name} kernel is started."
+      [ "$1" = "renew" ] && Warn "Refreshing nftables transparent proxy rules."
+      [ -f "/etc/xbox/scripts/nft_atomic.sh" ] && . /etc/xbox/scripts/nft_atomic.sh
+      cleanup_nftables
+
+      case "${network_mode}" in
+        tproxy)
+          Info "Using Tproxy: tcp + udp."
+          Info "Tproxy: Creating transparent proxy rules."
+          setup_routing
+          Info "Creating nftables transparent proxy rules."
+          apply_nftables_atomic
+          ;;
+        redirect)
+          Info "Using Redirect: tcp + DNS."
+          Info "Redirect: Creating transparent proxy rules."
+          Info "Creating nftables transparent proxy rules."
+          cleanup_routing >/dev/null 2>&1 || true
+          apply_nftables_atomic
+          ;;
+        mixed)
+          Info "Using Mixed mode: TCP(Redirect) + UDP(TUN)."
+          Info "Mixed: Creating transparent proxy rules."
+          ensure_fw4_tun
+          setup_routing
+          Info "Creating nftables transparent proxy rules."
+          apply_nftables_atomic
+          ;;
+        enhance)
+          Info "Using Enhance mode: TCP(Redirect) + UDP(TProxy)."
+          Info "Enhance: Creating transparent proxy rules."
+          setup_routing
+          Info "Creating nftables transparent proxy rules."
+          apply_nftables_atomic
+          ;;
+        tun)
+          Info "Using Tun: tcp + udp."
+          ensure_fw4_tun
+          setup_routing || Error "tun device: (${tun_device:-tun0}) not found"
+          if apply_nftables_atomic; then
+            Info "Create nftables tun forwarding rules done."
+          else
+            Error "Create nftables tun forwarding rules failed."
+            cleanup_nftables >/dev/null 2>&1
+            exit 1
+          fi
+          ;;
+        *)
+          Error "Network mode: ${network_mode}, unknown mode"
+          exit 1
+          ;;
+      esac
+
+      [ "$1" = "renew" ] && Debug "Refreshing nftables rules complete."
+      bin_alive && Info "${bin_name} is connected."
+      ;;
+    disable)
+      probe_user_group >/dev/null 2>&1 || true
+      Warn "Cleaning up nftables transparent proxy rules."
+
+      cleanup_routing
+      [ -f "/etc/xbox/scripts/nft_atomic.sh" ] && . /etc/xbox/scripts/nft_atomic.sh
+      cleanup_nftables
+      cleanup_fw4_tun
+
+      Info "The nftables transparent proxy rules cleanup is complete."
+      stop_proxy
+      ;;
+    help|-h|--help|"")
+      echo "Usage: $0 {enable|disable|renew}"
+      echo
+      echo "Commands:"
+      echo "  enable   - Enable nftables rules and routing tables"
+      echo "  disable  - Disable nftables rules and routing tables"
+      echo "  renew    - Reapply or refresh nftables rules"
+      echo
+      echo "Example:"
+      echo "  $0 enable"
+      ;;
+    *)
+      echo "$0: '$1' not found"
+      echo "Run '$0 help' for usage."
+      ;;
+  esac
+else
+    Error "Network mode: ${network_mode}, unknown mode"
+    exit 1
+fi

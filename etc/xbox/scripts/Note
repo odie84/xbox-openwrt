@@ -1,0 +1,30 @@
+
+
+# 1. Pastikan konfigurasi interface 'xbox' di /etc/config/network memakai proto 'none' & device 'tun0'
+uci set network.xbox=interface
+uci set network.xbox.proto='none'
+uci set network.xbox.device='tun0'
+uci delete network.xbox.ifname 2>/dev/null || true
+uci commit network
+
+# 2. Tambahkan otomatis 'ifup xbox' saat TUN siap dan 'ifdown xbox' saat cleanup di /etc/xbox/scripts/service
+php-cli -r '
+$f = "/etc/xbox/scripts/service";
+$sh = file_get_contents($f);
+
+// 1. Hapus ifdown xbox di cleanup_routing agar saat Stop status kembali menampilkan "Error: Network device is not present"
+$sh = str_replace("\n  if uci -q get network.xbox >/dev/null 2>&1; then ifdown xbox >/dev/null 2>&1; fi", "", $sh);
+
+// 2. Pastikan ifup xbox dipanggil 1 detik setelah tun0 siap agar netifd langsung menghilangkan error
+$oldUp = "if uci -q get network.xbox >/dev/null 2>&1; then ifup xbox >/dev/null 2>&1; fi";
+$newUp = "if uci -q get network.xbox >/dev/null 2>&1; then (sleep 1; ifup xbox >/dev/null 2>&1) & fi";
+if (strpos($sh, $oldUp) !== false) {
+    $sh = str_replace($oldUp, $newUp, $sh);
+} else {
+    $targetUp = "Info \"Setup fwmark \${proxy_fwmark} and table \${proxy_route_table} for tun completed successfully.\"";
+    $sh = str_replace($targetUp, $targetUp . "\n  " . $newUp, $sh);
+}
+
+file_put_contents($f, $sh);
+echo "SUKSES: Perilaku interface xbox di LuCI telah disinkronkan!\n";
+'

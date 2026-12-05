@@ -1,0 +1,123 @@
+.CodeMirror {
+  background: #f1f3f5 !important;
+  color: #212529 !important;
+  border: 1px solid #d0d7de;
+  border-radius: 0.375rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.CodeMirror-gutters {
+  background: #e9ecef !important;
+  border-right: 1px solid #d0d7de !important;
+}
+.CodeMirror-linenumber {
+  color: #6c757d !important;
+}
+/* Key JSON & YAML -> Merah */
+.CodeMirror.cm-s-default .cm-key-red,
+.cm-s-default .cm-property,
+.cm-s-default .cm-def {
+  color: #e60000 !important;
+  font-weight: 500;
+}
+/* Value String / List JSON & YAML -> Hijau */
+.cm-val-green,
+.cm-s-default .cm-string,
+.cm-s-default .cm-string-2 {
+  color: #15803d !important;
+}
+/* Boolean & Angka -> Kuning / Amber */
+.cm-val-yellow,
+.cm-s-default .cm-number {
+  color: #d99b00 !important;
+  font-weight: 600;
+}
+.cm-s-default .cm-atom:not(.cm-val-yellow):not(.cm-key-red):not(.cm-val-green) {
+  color: inherit !important;
+}
+.cm-yaml-comment {
+  color: #6c757d !important;
+  font-style: italic;
+}
+
+/* Tema Gelap (Dark Mode) */
+[data-bs-theme="dark"] .CodeMirror, body.dark-mode .CodeMirror {
+  background: #23272e !important;
+  color: #e6edf3 !important;
+  border-color: #343a46;
+}
+[data-bs-theme="dark"] .CodeMirror-gutters, body.dark-mode .CodeMirror-gutters {
+  background: #1d2026 !important;
+  border-right: 1px solid #343a46 !important;
+}
+[data-bs-theme="dark"] .CodeMirror-linenumber, body.dark-mode .CodeMirror-linenumber {
+  color: #8b949e !important;
+}
+[data-bs-theme="dark"] .CodeMirror-cursor, body.dark-mode .CodeMirror-cursor {
+  border-left: 1px solid #ffffff !important;
+}
+[data-bs-theme="dark"] .CodeMirror.cm-s-default .cm-key-red,
+body.dark-mode .CodeMirror.cm-s-default .cm-key-red,
+[data-bs-theme="dark"] .cm-s-default .cm-property {
+  color: #ff2424 !important;
+}
+[data-bs-theme="dark"] .cm-val-green, body.dark-mode .cm-val-green,
+[data-bs-theme="dark"] .cm-s-default .cm-string {
+  color: #4ade80 !important;
+}
+[data-bs-theme="dark"] .cm-val-yellow, body.dark-mode .cm-val-yellow,
+[data-bs-theme="dark"] .cm-s-default .cm-number {
+  color: #ffe600 !important;
+}
+/* Kurung { } dan [ ] -> Biru Cerah */
+.CodeMirror.cm-s-default .cm-bracket-color {
+  color: #0284c7 !important;
+  font-weight: 700;
+}
+[data-bs-theme="dark"] .CodeMirror.cm-s-default .cm-bracket-color,
+body.dark-mode .CodeMirror.cm-s-default .cm-bracket-color {
+  color: #38bdf8 !important;
+  font-weight: 700;
+}
+/* Indent-Rainbow (setiap 2 spasi indentasi) */
+.cm-indent-rb-0 { background: rgba(234, 179, 8, 0.11); border-left: 1px solid rgba(234, 179, 8, 0.30); }
+.cm-indent-rb-1 { background: rgba(34, 197, 94, 0.11); border-left: 1px solid rgba(34, 197, 94, 0.30); }
+.cm-indent-rb-2 { background: rgba(168, 85, 247, 0.11); border-left: 1px solid rgba(168, 85, 247, 0.30); }
+.cm-indent-rb-3 { background: rgba(14, 165, 233, 0.11); border-left: 1px solid rgba(14, 165, 233, 0.30); }
+.CodeMirror-foldmarker {
+  color: #0d6efd;
+  text-shadow: none;
+  font-family: monospace;
+  cursor: pointer;
+  padding: 0 4px;
+  background: rgba(13,110,253,0.14);
+  border-radius: 3px;
+}
+
+/* Penyesuaian tinggi ringkas agar pas di layar tanpa scroll berlebih */
+.CodeMirror {
+    height: 360px !important;
+    min-height: 280px !important;
+    max-height: 360px !important;
+}
+
+/* Selaras dengan .xbox-log-box pada index.php */
+.CodeMirror {
+  height: 20rem !important;
+  background: #f1f3f5 !important;
+  color: #212529 !important;
+  border: 1px solid #d0d7de !important;
+  border-radius: 0.375rem !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 12.5px;
+}
+[data-bs-theme="dark"] .CodeMirror, body.dark-mode .CodeMirror {
+  background: #1a1d24 !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+[data-bs-theme="dark"] .CodeMirror-gutters, body.dark-mode .CodeMirror-gutters {
+  background: #161920 !important;
+  border-right-color: #30363d !important;
+}

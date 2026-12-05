@@ -1,0 +1,7 @@
+etc/xbox/bin/*
+!etc/xbox/bin/.gitkeep
+etc/xbox/run/*
+*.log
+*.pid
+*.bak
+*.db

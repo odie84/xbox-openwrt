@@ -439,10 +439,24 @@ check_session(); ?>
         if (evtName === 'show.bs.collapse' && e.target.querySelectorAll) {
           var frames = e.target.querySelectorAll('iframe.xb-embed-frame[data-src]');
           frames.forEach(function(fr) {
-            if (!fr.getAttribute('src')) {
-              fr.setAttribute('src', fr.getAttribute('data-src'));
+            var parentCol = fr.closest('.collapse');
+            if (!parentCol || parentCol === e.target || parentCol.classList.contains('show')) {
+              if (!fr.getAttribute('src') || fr.getAttribute('src') === 'about:blank') {
+                fr.setAttribute('src', fr.getAttribute('data-src'));
+              }
             }
           });
+        }
+      });
+    });
+  </script>
+    document.addEventListener('hidden.bs.collapse', function(e) {
+      if (!e.target || !e.target.querySelectorAll) return;
+      var frames = e.target.querySelectorAll('iframe.xb-embed-frame[data-src]');
+      frames.forEach(function(fr) {
+        if (fr.getAttribute('src') && fr.getAttribute('src') !== 'about:blank') {
+          fr.removeAttribute('src');
+          fr.src = 'about:blank';
         }
       });
     });
@@ -452,7 +466,7 @@ check_session(); ?>
       if (!ev.data || ev.data.type !== 'xb-mirror-to-editor') return;
       var cfgFrame = document.querySelector('iframe.xb-embed-frame[data-src="config.php"]');
       if (!cfgFrame) return;
-      if (!cfgFrame.getAttribute('src')) {
+      if (!cfgFrame.getAttribute('src') || cfgFrame.getAttribute('src') === 'about:blank') {
         cfgFrame.setAttribute('src', cfgFrame.getAttribute('data-src'));
         cfgFrame.addEventListener('load', function onLoad() {
           cfgFrame.removeEventListener('load', onLoad);

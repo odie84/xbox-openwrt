@@ -1,5 +1,4 @@
-<?php
-include("auth.php");
+<?phinclude("auth.php");
 check_session();
 ?>
 <!doctype html>

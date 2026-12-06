@@ -1,5 +1,5 @@
 #!/bin/sh
-# Atomic nftables manager for X-box (tproxy, tun, redirect, mixed, enhance)
+# Atomic nftables manager for X-box (tproxy, tun, redirect, mixed, enhance) with full IPv4 + IPv6 support
 
 [ -f "/etc/xbox/setting.ini" ] && . /etc/xbox/setting.ini
 
@@ -56,33 +56,69 @@ apply_nftables_atomic() {
 
   case "$net_mode" in
     tproxy)
-      pre_mangle_rules="
+      if [ "$ipv6_opt" = "true" ]; then
+        pre_mangle_rules="
+        ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept
+        ip6 daddr fc00::/18 meta l4proto { tcp, udp } meta mark set ${p_mark} tproxy ip6 to [::1]:${t_port} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        iifname \"${lan_if}\" meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept
+        iifname \"${lan_if}\" meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${p_mark} tproxy ip6 to [::1]:${t_port} accept"
+        out_route_rules="
+        ip daddr 198.18.0.0/15 meta mark set ${p_mark} accept
+        ip6 daddr fc00::/18 meta mark set ${p_mark} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        meta l4proto { tcp, udp } meta mark set ${p_mark} accept"
+      else
+        pre_mangle_rules="
         meta nfproto != ipv4 return
         ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         iifname \"${lan_if}\" meta l4proto { tcp, udp } meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept"
-      out_route_rules="
+        out_route_rules="
         meta nfproto != ipv4 return
         ip daddr 198.18.0.0/15 meta mark set ${p_mark} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         meta l4proto { tcp, udp } meta mark set ${p_mark} accept"
+      fi
       ;;
     tun)
-      pre_mangle_rules="
+      if [ "$ipv6_opt" = "true" ]; then
+        pre_mangle_rules="
+        iifname \"${tun_dev}\" return
+        ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } meta mark set ${p_mark} accept
+        ip6 daddr fc00::/18 meta l4proto { tcp, udp } meta mark set ${p_mark} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        iifname \"${lan_if}\" meta l4proto { tcp, udp } meta mark set ${p_mark} accept"
+        out_route_rules="
+        ip daddr 198.18.0.0/15 meta mark set ${p_mark} accept
+        ip6 daddr fc00::/18 meta mark set ${p_mark} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        meta l4proto { tcp, udp } meta mark set ${p_mark} accept"
+      else
+        pre_mangle_rules="
         meta nfproto != ipv4 return
         iifname \"${tun_dev}\" return
         ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } meta mark set ${p_mark} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         iifname \"${lan_if}\" meta l4proto { tcp, udp } meta mark set ${p_mark} accept"
-      out_route_rules="
+        out_route_rules="
         meta nfproto != ipv4 return
         ip daddr 198.18.0.0/15 meta mark set ${p_mark} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         meta l4proto { tcp, udp } meta mark set ${p_mark} accept"
+      fi
       tun_extra_chains="
     chain forward_tun {
         type filter hook forward priority filter - 5; policy accept;
@@ -99,156 +135,238 @@ apply_nftables_atomic() {
     }"
       ;;
     enhance)
-      pre_mangle_rules="
+      if [ "$ipv6_opt" = "true" ]; then
+        pre_mangle_rules="
+        ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept
+        ip6 daddr fc00::/18 meta l4proto udp meta mark set ${p_mark} tproxy ip6 to [::1]:${t_port} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        iifname \"${lan_if}\" meta nfproto ipv4 meta l4proto udp meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept
+        iifname \"${lan_if}\" meta nfproto ipv6 meta l4proto udp meta mark set ${p_mark} tproxy ip6 to [::1]:${t_port} accept"
+        pre_nat_rules="
+        ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
+        ip6 daddr fc00::/18 meta l4proto tcp redirect to :${r_port}
+        fib daddr type local return
+        ip saddr @bypass_ipv4 return
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        iifname \"${lan_if}\" meta l4proto tcp redirect to :${r_port}"
+        out_route_rules="
+        ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} accept
+        ip6 daddr fc00::/18 meta l4proto udp meta mark set ${p_mark} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        meta l4proto udp meta mark set ${p_mark} accept"
+      else
+        pre_mangle_rules="
         meta nfproto != ipv4 return
         ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         iifname \"${lan_if}\" meta l4proto udp meta mark set ${p_mark} tproxy ip to 127.0.0.1:${t_port} accept"
-      pre_nat_rules="
+        pre_nat_rules="
         ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
         fib daddr type local return
         ip saddr @bypass_ipv4 return
         ip daddr @ReservedIP4 return
         iifname \"${lan_if}\" meta nfproto ipv4 meta l4proto tcp redirect to :${r_port}"
-      out_route_rules="
+        out_route_rules="
         meta nfproto != ipv4 return
         ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         meta l4proto udp meta mark set ${p_mark} accept"
+      fi
       ;;
     mixed)
-      pre_mangle_rules="
+      if [ "$ipv6_opt" = "true" ]; then
+        pre_mangle_rules="
+        iifname \"${tun_dev}\" return
+        ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} accept
+        ip6 daddr fc00::/18 meta l4proto udp meta mark set ${p_mark} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        iifname \"${lan_if}\" meta l4proto udp meta mark set ${p_mark} accept"
+        pre_nat_rules="
+        ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
+        ip6 daddr fc00::/18 meta l4proto tcp redirect to :${r_port}
+        fib daddr type local return
+        ip saddr @bypass_ipv4 return
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        iifname \"${lan_if}\" meta l4proto tcp redirect to :${r_port}"
+        out_route_rules="
+        ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} accept
+        ip6 daddr fc00::/18 meta l4proto udp meta mark set ${p_mark} accept
+        ip daddr @ReservedIP4 return
+        ip6 daddr @ReservedIP6 return
+        ${quic_mangle}
+        meta l4proto udp meta mark set ${p_mark} accept"
+      else
+        pre_mangle_rules="
         meta nfproto != ipv4 return
         iifname \"${tun_dev}\" return
         ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         iifname \"${lan_if}\" meta l4proto udp meta mark set ${p_mark} accept"
-      pre_nat_rules="
+        pre_nat_rules="
         ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
         fib daddr type local return
         ip saddr @bypass_ipv4 return
         ip daddr @ReservedIP4 return
         iifname \"${lan_if}\" meta nfproto ipv4 meta l4proto tcp redirect to :${r_port}"
-      out_route_rules="
+        out_route_rules="
         meta nfproto != ipv4 return
         ip daddr 198.18.0.0/15 meta l4proto udp meta mark set ${p_mark} accept
         ip daddr @ReservedIP4 return
         ${quic_mangle}
         meta l4proto udp meta mark set ${p_mark} accept"
+      fi
       tun_extra_chains="
     chain forward_tun {
         type filter hook forward priority filter - 5; policy accept;
         iifname \"${tun_dev}\" accept
         oifname \"${tun_dev}\" accept
     }
-    chain forward_tun_mss {
-        type filter hook forward priority mangle; policy accept;
-        oifname \"${tun_dev}\" tcp flags syn tcp option maxseg size set rt mtu
-    }
-    chain srcnat_tun {
-        type nat hook postrouting priority srcnat; policy accept;
-        oifname \"${tun_dev}\" masquerade
-    }"
-      ;;
-    redirect|*)
-      pre_mangle_rules="
-        return"
-      pre_nat_rules="
-        ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
-        fib daddr type local return
-        ip saddr @bypass_ipv4 return
-        ip daddr @ReservedIP4 return
-        iifname \"${lan_if}\" meta nfproto ipv4 meta l4proto tcp redirect to :${r_port}"
-      fwd_filter_block="
-    chain forward_redirect_udp {
-        type filter hook forward priority filter; policy accept;
-        iifname \"${lan_if}\" oifname != \"${lan_if}\" ip saddr @bypass_ipv4 accept
-        iifname \"${lan_if}\" oifname != \"${lan_if}\" meta l4proto udp drop
-    }"
-      out_route_rules="
-        return"
-      ;;
-  esac
-
-  if [ "$net_mode" = "tproxy" ] || [ "$net_mode" = "tun" ]; then
-    pre_nat_rules="
-        fib daddr type local return
-        ip saddr @bypass_ipv4 return
-        ip daddr @ReservedIP4 return"
-  fi
-
-  if [ "$net_mode" = "redirect" ] || [ "$net_mode" = "mixed" ] || [ "$net_mode" = "enhance" ]; then
-    out_nat_block="    chain output_dns {
-        type nat hook output priority dstnat; policy accept;
-        meta mark ${r_mark} return
-        meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}
-        ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
-        ip saddr @bypass_ipv4 return
-        ip daddr @ReservedIP4 return
-        meta l4proto tcp redirect to :${r_port}
-    }"
-  else
-    out_nat_block="    chain output_dns {
-        type nat hook output priority dstnat; policy accept;
-        meta mark ${r_mark} return
-        meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}
-    }"
-  fi
-
-  cat << NFT > "$tmp_nft"
+chain forward_tun_mss {
+type filter hook forward priority mangle; policy accept;
+oifname "${tun_dev}" tcp flags syn tcp option maxseg size set rt mtu
+}
+chain srcnat_tun {
+type nat hook postrouting priority srcnat; policy accept;
+oifname "${tun_dev}" masquerade
+}"
+;;
+redirect|*)
+pre_mangle_rules="
+return"
+if [ "$ipv6_opt" = "true" ]; then
+pre_nat_rules="
+ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
+ip6 daddr fc00::/18 meta l4proto tcp redirect to :${r_port}
+fib daddr type local return
+ip saddr @bypass_ipv4 return
+ip daddr @ReservedIP4 return
+ip6 daddr @ReservedIP6 return
+iifname "${lan_if}" meta l4proto tcp redirect to :${r_port}"
+else
+pre_nat_rules="
+ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
+fib daddr type local return
+ip saddr @bypass_ipv4 return
+ip daddr @ReservedIP4 return
+iifname "${lan_if}" meta nfproto ipv4 meta l4proto tcp redirect to :${r_port}"
+fi
+fwd_filter_block="
+chain forward_redirect_udp {
+type filter hook forward priority filter; policy accept;
+iifname "${lan_if}" oifname != "${lan_if}" ip saddr @bypass_ipv4 accept
+iifname "${lan_if}" oifname != "${lan_if}" meta l4proto udp drop
+}"
+out_route_rules="
+return"
+;;
+esac
+if [ "$net_mode" = "tproxy" ] || [ "$net_mode" = "tun" ]; then
+pre_nat_rules="
+fib daddr type local return
+ip saddr @bypass_ipv4 return
+ip daddr @ReservedIP4 return
+ip6 daddr @ReservedIP6 return"
+fi
+if [ "$ipv6_opt" = "true" ]; then
+pre_dns_rule="iifname "${lan_if}" meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}"
+else
+pre_dns_rule="iifname "${lan_if}" meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}"
+fi
+if [ "$net_mode" = "redirect" ] || [ "$net_mode" = "mixed" ] || [ "$net_mode" = "enhance" ]; then
+if [ "$ipv6_opt" = "true" ]; then
+out_nat_block="    chain output_dns {
+type nat hook output priority dstnat; policy accept;
+meta mark ${r_mark} return
+meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}
+ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
+ip6 daddr fc00::/18 meta l4proto tcp redirect to :${r_port}
+ip saddr @bypass_ipv4 return
+ip daddr @ReservedIP4 return
+ip6 daddr @ReservedIP6 return
+meta l4proto tcp redirect to :${r_port}
+}"
+else
+out_nat_block="    chain output_dns {
+type nat hook output priority dstnat; policy accept;
+meta mark ${r_mark} return
+meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}
+ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :${r_port}
+ip saddr @bypass_ipv4 return
+ip daddr @ReservedIP4 return
+meta l4proto tcp redirect to :${r_port}
+}"
+fi
+else
+out_nat_block="    chain output_dns {
+type nat hook output priority dstnat; policy accept;
+meta mark ${r_mark} return
+meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}
+}"
+fi
+cat << NFT > "$tmp_nft"
 table inet x-box
 delete table inet x-box
-
 table inet x-box {
-    set bypass_ipv4 {
-        type ipv4_addr
-        flags interval
-        ${bypass_elem}
-    }
-
-    set ReservedIP4 {
-        type ipv4_addr
-        flags interval
-        elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
-                     169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24,
-                     192.88.99.0/24, 192.168.0.0/16, 198.51.100.0/24,
-                     203.0.113.0/24, 224.0.0.0/3 }
-    }
+set bypass_ipv4 {
+type ipv4_addr
+flags interval
+${bypass_elem}
+}
+set ReservedIP4 {
+type ipv4_addr
+flags interval
+elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
+169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24,
+192.88.99.0/24, 192.168.0.0/16, 198.51.100.0/24,
+203.0.113.0/24, 224.0.0.0/3 }
+}
+set ReservedIP6 {
+type ipv6_addr
+flags interval
+elements = { ::/128, ::1/128, ::ffff:0:0/96, 64:ff9b::/96,
+100::/64, 2001::/32, 2001:db8::/32, 2002::/16,
+fe80::/10, ff00::/8 }
+}
 ${ipv6_guard}
-    chain prerouting_proxy {
-        type filter hook prerouting priority mangle; policy accept;
-        meta l4proto { tcp, udp } th dport { 53, ${d_port} } return
-        fib daddr type local return
-        ip saddr @bypass_ipv4 return
-        meta mark ${r_mark} return
-        ${pre_mangle_rules}
-    }
-
-    chain prerouting_dns {
-        type nat hook prerouting priority dstnat; policy accept;
-        iifname "${lan_if}" meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 redirect to :${d_port}
-        ${pre_nat_rules}
-    }
+chain prerouting_proxy {
+type filter hook prerouting priority mangle; policy accept;
+meta l4proto { tcp, udp } th dport { 53, ${d_port} } return
+fib daddr type local return
+ip saddr @bypass_ipv4 return
+meta mark ${r_mark} return
+${pre_mangle_rules}
+}
+chain prerouting_dns {
+type nat hook prerouting priority dstnat; policy accept;
+${pre_dns_rule}
+${pre_nat_rules}
+}
 ${fwd_filter_block}
 ${tun_extra_chains}
-    chain output_proxy {
-        type route hook output priority mangle; policy accept;
-        meta mark ${r_mark} return
-        oifname "lo" return
-        ip saddr @bypass_ipv4 return
-        meta l4proto { tcp, udp } th dport { 53, ${d_port} } return
-        ${out_route_rules}
-    }
-
+chain output_proxy {
+type route hook output priority mangle; policy accept;
+meta mark ${r_mark} return
+oifname "lo" return
+ip saddr @bypass_ipv4 return
+meta l4proto { tcp, udp } th dport { 53, ${d_port} } return
+${out_route_rules}
+}
 ${out_nat_block}
 }
 NFT
-
-  nft -f "$tmp_nft"
-  rc=$?
-  rm -f "$tmp_nft" 2>/dev/null || true
-  return $rc
+nft -f "$tmp_nft"
+rc=$?
+rm -f "$tmp_nft" 2>/dev/null || true
+return $rc
 }

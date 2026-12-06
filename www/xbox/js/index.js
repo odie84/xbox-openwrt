@@ -39,6 +39,7 @@ createApp({
       isPinging: false,
       total_data: { tx: 0, rx: 0 },
       dns_mode: "-",
+      sysSwitches: { disable_quic: true, ipv6: false, mihomo_dns_forward: true },
       quic_status: "-",
       ip_stack: "-",
       config: {
@@ -286,11 +287,26 @@ createApp({
         },
       });
     },
+    saveQuickSwitches() {
+      axios.post("api.php", {
+        action: "save_system_settings",
+        data: {
+          mode: this.config.mode,
+          network_mode: this.config.network_mode,
+          disable_quic: this.sysSwitches.disable_quic,
+          ipv6: this.sysSwitches.ipv6,
+          mihomo_dns_forward: this.sysSwitches.mihomo_dns_forward
+        }
+      }).then(() => {
+        this.showToast("Pengaturan jaringan disimpan", "success");
+        this.getDashboardInfo();
+      });
+    },
     getSystemConfig() {
       return axios
         .post("api.php", { action: "get_system_config" })
         .then((res) => {
-          return res.data && res.data.data ? res.data.data : null;
+          const d = res.data && res.data.data ? res.data.data : null; if (d && d.tunnel) { this.sysSwitches.disable_quic = !!d.tunnel.disable_quic; this.sysSwitches.ipv6 = !!d.tunnel.ipv6; this.sysSwitches.mihomo_dns_forward = d.tunnel.mihomo_dns_forward !== false; } return d;
         });
     },
     getWanIp(retry = 0) {

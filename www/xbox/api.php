@@ -297,6 +297,13 @@ switch ($action) {
     break;
 
   case 'get_dashboard_info':
+    foreach (['runs.log', 'mihomo.log', 'sing-box.log'] as $lf) {
+      $lp = "/etc/xbox/run/" . $lf;
+      if (file_exists($lp) && filesize($lp) > 524288) {
+        $lines = array_slice(file($lp), -120);
+        file_put_contents($lp, implode("", $lines));
+      }
+    }
     $pid = '';
     foreach ($modes_map as $m) {
       $pf = "$box_dir/run/{$m['bin']}.pid";
@@ -604,7 +611,7 @@ switch ($action) {
 
     shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
     $dlCmd = 'curl -fL --connect-timeout 10 --max-time 180 -o ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($url) . ' 2>&1';
-    shell_exec($dlCmd);
+    $dlOut = shell_exec($dlCmd) ?: '';
     if (!file_exists($tmpTar) || filesize($tmpTar) < 10240) {
       @unlink($tmpTar);
       json_err('Gagal mengunduh paket rilis v' . $ver . '.');
@@ -612,11 +619,12 @@ switch ($action) {
 
     @mkdir($tmpExt, 0755, true);
     shell_exec('tar -xzf ' . escapeshellarg($tmpTar) . ' -C ' . escapeshellarg($tmpExt) . ' 2>&1');
-    if (!is_dir($tmpExt . '/www/xbox')) {
+    if (!is_dir($tmpExt . '/www/xbox-bento')) {
       shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
       json_err('Isi arsip rilis tidak valid.');
     }
 
+    // Perbarui Web UI & skrip inti tanpa menghapus profil VPN, setting.ini, maupun biner core
     shell_exec('cp -af ' . escapeshellarg($tmpExt . '/www/.') . ' /www/');
     if (is_dir($tmpExt . '/etc/xbox/scripts')) {
       shell_exec('cp -af ' . escapeshellarg($tmpExt . '/etc/xbox/scripts/.') . ' /etc/xbox/scripts/');

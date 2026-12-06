@@ -6,12 +6,22 @@ STOP=10
 
 xbox_dir="/etc/xbox"
 
+ensure_ram_run() {
+  mkdir -p /tmp/xbox-run/state
+  if [ ! -L "${xbox_dir}/run" ]; then
+    [ -d "${xbox_dir}/run" ] && cp -af "${xbox_dir}/run/." /tmp/xbox-run/ 2>/dev/null || true
+    rm -rf "${xbox_dir}/run"
+    ln -s /tmp/xbox-run "${xbox_dir}/run"
+  fi
+}
+
 get_bin_name() {
   grep -E '^[[:space:]]*bin_name=' "${xbox_dir}/setting.ini" 2>/dev/null | tail -n1 | cut -d'=' -f2- | tr -d '"'\'' '
 }
 
 start_service() {
   [ -x "${xbox_dir}/scripts/service" ] || return 1
+  ensure_ram_run
   procd_open_instance
   procd_set_param command /bin/sh "${xbox_dir}/scripts/service" enable
   procd_close_instance
@@ -26,6 +36,7 @@ stop_service() {
 
 reload_service() {
   local bin_name
+  ensure_ram_run
   bin_name=$(get_bin_name)
   if [ -n "${bin_name}" ] && [ -f "${xbox_dir}/run/${bin_name}.pid" ]; then
     /bin/sh "${xbox_dir}/scripts/service" renew >/dev/null 2>&1

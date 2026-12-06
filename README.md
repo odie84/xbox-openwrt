@@ -32,20 +32,20 @@ Sebelum memasang X-box (atau jika memasang secara manual), pastikan paket-paket 
 * **OpenWrt 21.02 / 22.03 / 23.05 / 24.10 (`opkg`):**
   ```sh
   opkg update
-  opkg install php8 php8-cgi php8-cli php8-mod-curl php8-mod-session kmod-nft-tproxy kmod-tun curl ca-bundle ip-full
+  opkg install php8 php8-cgi php8-cli php8-mod-curl php8-mod-session kmod-nft-tproxy kmod-tun uhttpd uhttpd-mod-ubus curl ca-bundle ip-full
   ```
 
 * **OpenWrt 25.x / Snapshot (`apk`):**
   ```sh
   apk update
-  apk add php8 php8-cgi php8-cli php8-mod-curl php8-mod-session kmod-nft-tproxy kmod-tun curl ca-bundle ip-full
+  apk add php8 php8-cgi php8-cli php8-mod-curl php8-mod-session kmod-nft-tproxy kmod-tun uhttpd uhttpd-mod-ubus curl ca-bundle ip-full
   ```
 
 ---
 
 ## Instalasi Otomatis (1-Baris)
 
-Skrip `install.sh` akan otomatis mendeteksi arsitektur CPU (`aarch64` / `x86_64`), memasang seluruh paket dependensi di atas, mengunduh Web UI X-box, serta mengunduh biner **Sing-box** dan **Mihomo**:
+Skrip `install.sh` akan otomatis mendeteksi arsitektur CPU (`aarch64`), memasang seluruh paket dependensi di atas, mengunduh Web UI X-box, serta mengunduh biner **Sing-box** dan **Mihomo**:
 
 ```sh
 wget -qO- https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh | sh
@@ -55,3 +55,16 @@ Setelah selesai, buka panel melalui browser:
 * **Bento UI (Modern):** `http://<IP-ROUTER>/xbox-bento/`
 * **Classic UI:** `http://<IP-ROUTER>/xbox/`
 * **Password Default:** `admin` *(segera ubah melalui menu **System Settings -> Change Password**)*
+
+---
+
+## Uninstall (Hapus Instalasi)
+
+Untuk menghentikan layanan dan menghapus seluruh file **X-box** (Web UI, skrip, profil, dan aturan *firewall*) secara bersih tanpa menghapus paket sistem OpenWrt (`php8`, `uhttpd`, dll.):
+
+```sh
+/etc/init.d/xbox stop 2>/dev/null || true
+/etc/init.d/xbox disable 2>/dev/null || true
+nft delete table inet xbox 2>/dev/null || true
+rm -rf /etc/init.d/xbox /etc/hotplug.d/iface/99-xbox /etc/xbox /www/xbox /www/xbox-bento
+```

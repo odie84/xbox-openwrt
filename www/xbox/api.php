@@ -134,7 +134,6 @@ switch ($action) {
         'ping_loop' => false,
         'profile' => $prof_data
       ],
-      'tun2socks' => ['legacy' => false],
       'system' => ['memory_cleaner' => false]
     ]);
     break;
@@ -574,6 +573,78 @@ switch ($action) {
       if (preg_match('/(v?[0-9]+\.[0-9]+\.[0-9a-zA-Z.-]+)/', $out, $m)) $mhVer = 'v' . ltrim(($m[1] ?? ''), 'v');
     }
     json_out(['arch' => $arch, 'singbox' => $sbVer, 'mihomo' => $mhVer]);
+    break;
+
+  case 'xbox_version_info':
+    $curVer = file_exists('/etc/xbox/version') ? trim(file_get_contents('/etc/xbox/version')) : '0.1.0-r7';
+    json_out(['current' => 'v' . ltrim($curVer, 'v')]);
+    break;
+
+  case 'xbox_latest':
+    $gh = 'https://github.' . 'com/odie84/xbox-openwrt/releases/latest';
+    $cmd = 'curl -fsSLI -o /dev/null -w "%{url_effective}" --connect-timeout 6 --max-time 10 -H "User-Agent: Mozilla/5.0" ' . escapeshellarg($gh) . ' 2>/dev/null';
+    $eff = trim(shell_exec($cmd) ?: '');
+    $lat = '';
+    if (preg_match('/\/tag\/xbox-([^\/\s?#]+)/', $eff, $m)) {
+      $lat = 'v' . ltrim($m[1], 'v');
+    }
+    json_out(['latest' => $lat]);
+    break;
+
+  case 'update_xbox':
+    @set_time_limit(300);
+    @ignore_user_abort(true);
+    $ver = preg_replace('/[^0-9a-zA-Z.-]/', '', ltrim(trim($input['version'] ?? ''), 'v'));
+    if ($ver === '') {
+      json_err('Versi rilis target tidak valid.');
+    }
+    $url = 'https://github.' . "com/odie84/xbox-openwrt/releases/download/xbox-{$ver}/xbox-{$ver}_aarch64.tar.gz";
+    $tmpTar = "/tmp/xbox-upd-{$ver}.tar.gz";
+    $tmpExt = "/tmp/xbox-upd-ext";
+
+    shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
+    $dlCmd = 'curl -fL --connect-timeout 10 --max-time 180 -o ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($url) . ' 2>&1';
+    shell_exec($dlCmd);
+    if (!file_exists($tmpTar) || filesize($tmpTar) < 10240) {
+      @unlink($tmpTar);
+      json_err('Gagal mengunduh paket rilis v' . $ver . '.');
+    }
+
+    @mkdir($tmpExt, 0755, true);
+    shell_exec('tar -xzf ' . escapeshellarg($tmpTar) . ' -C ' . escapeshellarg($tmpExt) . ' 2>&1');
+    if (!is_dir($tmpExt . '/www/xbox')) {
+      shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
+      json_err('Isi arsip rilis tidak valid.');
+    }
+
+    shell_exec('cp -af ' . escapeshellarg($tmpExt . '/www/.') . ' /www/');
+    if (is_dir($tmpExt . '/etc/xbox/scripts')) {
+      shell_exec('cp -af ' . escapeshellarg($tmpExt . '/etc/xbox/scripts/.') . ' /etc/xbox/scripts/');
+    }
+    if (file_exists($tmpExt . '/etc/init.d/xbox')) {
+      shell_exec('cp -af ' . escapeshellarg($tmpExt . '/etc/init.d/xbox') . ' /etc/init.d/xbox');
+    }
+    file_put_contents('/etc/xbox/version', $ver . "\n");
+    shell_exec('chmod +x /etc/init.d/xbox /etc/xbox/scripts/* 2>/dev/null');
+    shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
+
+    json_out('X-box berhasil diperbarui ke v' . $ver . '! Halaman akan dimuat ulang.');
+    break;
+
+  case 'core_latest':
+    $fetchTag = function($repo) {
+      $gh = 'https://github.' . 'com/' . $repo . '/releases/latest';
+      $cmd = 'curl -fsSLI -o /dev/null -w "%{url_effective}" --connect-timeout 6 --max-time 10 -H "User-Agent: Mozilla/5.0" ' . escapeshellarg($gh) . ' 2>/dev/null';
+      $eff = trim(shell_exec($cmd) ?: '');
+      if (preg_match('/\/tag\/([^\/\s?#]+)/', $eff, $m)) {
+        return 'v' . ltrim($m[1], 'v');
+      }
+      return '';
+    };
+    json_out([
+      'singbox' => $fetchTag('SagerNet/sing-box'),
+      'mihomo'  => $fetchTag('MetaCubeX/mihomo')
+    ]);
     break;
 
   case 'update_core':

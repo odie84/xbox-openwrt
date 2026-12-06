@@ -34,20 +34,22 @@
                                         </div>
                                         <p class="text-muted small mb-2">Perbarui biner core resmi melalui <code>/tmp</code> tanpa membebani penyimpanan flash.</p>
                                         <div class="small mb-3">
-                                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                                <span>Sing-box:</span><strong id="xbVerSb">Mengecek...</strong>
+                                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
+                                                <span>Sing-box: <strong id="xbVerSb">Mengecek...</strong></span>
+                                                <span id="xbLatSb" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                                             </div>
-                                            <div class="d-flex justify-content-between py-1">
-                                                <span>Mihomo:</span><strong id="xbVerMh">Mengecek...</strong>
+                                            <div class="d-flex justify-content-between align-items-center py-1 gap-2">
+                                                <span>Mihomo: <strong id="xbVerMh">Mengecek...</strong></span>
+                                                <span id="xbLatMh" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                                             </div>
                                         </div>
                                     </div>
                                     <div class="d-flex gap-2">
                                         <button type="button" id="xbBtnUpdSb" class="btn btn-outline-success btn-sm w-100 fw-semibold">
-                                            <i class="fa fa-arrow-circle-up me-1"></i> Sing-box
+                                            <i class="fa fa-search me-1"></i> Cek Update Sing-box
                                         </button>
                                         <button type="button" id="xbBtnUpdMh" class="btn btn-outline-primary btn-sm w-100 fw-semibold">
-                                            <i class="fa fa-arrow-circle-up me-1"></i> Mihomo
+                                            <i class="fa fa-search me-1"></i> Cek Update Mihomo
                                         </button>
                                     </div>
                                 </div>
@@ -97,10 +99,10 @@
                                             <i class="fa fa-download me-1"></i> Download Backup (.tar.gz)
                                         </a>
                                     </div>
-                                    <div class="input-group input-group-sm">
-                                        <input type="file" ref="backupFile" class="form-control" accept=".tar.gz,.tgz" @change="onFileSelected">
-                                        <button type="button" class="btn btn-warning fw-semibold" @click="restoreBackup" :disabled="!selectedFile || isRestoring">
-                                            <i class="fa fa-upload me-1"></i> {{ isRestoring ? '...' : 'Restore' }}
+                                    <div class="d-flex flex-column gap-2">
+                                        <input type="file" ref="backupFile" class="form-control form-control-sm" accept=".tar.gz,.tgz" @change="onFileSelected">
+                                        <button type="button" class="btn btn-warning btn-sm w-100 fw-semibold" @click="restoreBackup" :disabled="!selectedFile || isRestoring">
+                                            <i class="fa fa-upload me-1"></i> {{ isRestoring ? 'Merestore...' : 'Restore Backup' }}
                                         </button>
                                     </div>
                                 </div>

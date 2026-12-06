@@ -430,3 +430,22 @@ html[data-bs-theme="light"] .ace_editor.ace-tm .ace_marker-layer .ace_active-lin
 html[data-bs-theme="light"] .ace_editor.ace-tm .ace_gutter-active-line {
   background-color: rgba(148, 163, 184, 0.25) !important;
 }
+
+/* Kartu yang dilipat mengecil penuh tanpa menyisakan ruang kosong */
+.content-area > .card:has(> .xb-log-header.collapsed) {
+  align-self: start !important;
+}
+
+/* Efek sorotan biru sesaat saat melompat dari Menu & Tools */
+.grid-dashboard .card.xb-jump-highlight,
+.content-area .card.xb-jump-highlight,
+.xb-bento-card.xb-jump-highlight,
+.xb-jump-highlight {
+  border: 1px solid #00b4ff !important;
+  border-color: #00b4ff !important;
+  box-shadow: 0 0 0 2.5px #00b4ff, 0 0 22px rgba(0, 180, 255, 0.55) !important;
+  transition: border-color 0.35s ease, box-shadow 0.45s ease !important;
+}
+.grid-dashboard .card, .content-area .card, .xb-bento-card {
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}

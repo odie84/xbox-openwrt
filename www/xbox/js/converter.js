@@ -993,27 +993,7 @@ createApp({
           server: "cloudflare-dns.com",
         },
       ];
-
-      if (isFakeIp) {
-        dnsServers.push({
-          type: "fakeip",
-          tag: "dns-fakeip",
-          inet4_range: "198.18.0.0/15",
-          inet6_range: "fc00::/18",
-        });
-        dnsRules.unshift({
-          query_type: ["A", "AAAA"],
-          action: "route",
-          server: "dns-fakeip",
-        });
-        routeObj.rules.splice(4, 0, {
-          ip_cidr: ["198.18.0.0/15", "fc00::/18"],
-          action: "route",
-          outbound: "Proxy",
-        });
-      }
-
-      const dnsRules = [
+const dnsRules = [
         { domain_suffix: ".lan", action: "route", server: "direct-dns" },
         { rule_set: ["geosite-google"], action: "route", server: "Google-dns" },
         { rule_set: ["geosite-games"], action: "route", server: "Quad9-dns" },
@@ -1088,6 +1068,26 @@ createApp({
           },
         ],
       };
+
+
+      if (isFakeIp) {
+        dnsServers.push({
+          type: "fakeip",
+          tag: "dns-fakeip",
+          inet4_range: "198.18.0.0/15",
+          inet6_range: "fc00::/18",
+        });
+        dnsRules.unshift({
+          query_type: ["A", "AAAA"],
+          action: "route",
+          server: "dns-fakeip",
+        });
+        routeObj.rules.splice(4, 0, {
+          ip_cidr: ["198.18.0.0/15", "fc00::/18"],
+          action: "route",
+          outbound: "Proxy",
+        });
+      }
 
       return {
         log: { level: "warn", timestamp: true },
@@ -1233,6 +1233,20 @@ createApp({
         },
         { type: "https", tag: "dns-direct", server: "1.1.1.1" },
       ];
+const dnsRules = [];
+      const routeObj = {
+        default_mark: 666,
+        auto_detect_interface: true,
+        default_domain_resolver: "dns-direct",
+        final: "PROXY",
+        rules: [
+          { action: "sniff" },
+          { protocol: "dns", action: "hijack-dns" },
+          { protocol: "quic", action: "reject" },
+          { action: "route", ip_is_private: true, outbound: "direct" },
+        ],
+      };
+
 
       if (isFakeIp) {
         dnsServers.push({
@@ -1252,20 +1266,6 @@ createApp({
           outbound: "PROXY",
         });
       }
-
-      const dnsRules = [];
-      const routeObj = {
-        default_mark: 666,
-        auto_detect_interface: true,
-        default_domain_resolver: "dns-direct",
-        final: "PROXY",
-        rules: [
-          { action: "sniff" },
-          { protocol: "dns", action: "hijack-dns" },
-          { protocol: "quic", action: "reject" },
-          { action: "route", ip_is_private: true, outbound: "direct" },
-        ],
-      };
 
       if (this.outputMode === "rules") {
         routeObj.rule_set = [

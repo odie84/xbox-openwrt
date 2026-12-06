@@ -113,13 +113,24 @@ createApp({
   const hotplugSw = document.getElementById('xbHotplugSwitch');
   if (!btnUpdSb || !btnUpdMh || !btnSaveBypass || !hotplugSw) return;
 
+  const xbCoreState = {
+    'sing-box': { cur: '-', lat: '', step: 'check', badgeId: 'xbLatSb', verId: 'xbVerSb', label: 'Sing-box', color: 'success' },
+    'mihomo':   { cur: '-', lat: '', step: 'check', badgeId: 'xbLatMh', verId: 'xbVerMh', label: 'Mihomo',   color: 'primary' }
+  };
+
+  function normVer(v) {
+    return String(v || '').trim().replace(/^v/i, '');
+  }
+
   async function loadXbSysExtras() {
     try {
       const r1 = await fetch('api.php?action=core_info').then(r => r.json());
       if (r1.status === 'OK' && r1.data) {
         document.getElementById('xbCpuArch').textContent = r1.data.arch || '-';
-        document.getElementById('xbVerSb').textContent = r1.data.singbox || '-';
-        document.getElementById('xbVerMh').textContent = r1.data.mihomo || '-';
+        xbCoreState['sing-box'].cur = r1.data.singbox || '-';
+        xbCoreState['mihomo'].cur = r1.data.mihomo || '-';
+        document.getElementById('xbVerSb').textContent = xbCoreState['sing-box'].cur;
+        document.getElementById('xbVerMh').textContent = xbCoreState['mihomo'].cur;
       }
       const r2 = await fetch('api.php?action=get_bypass').then(r => r.json());
       if (r2.status === 'OK') document.getElementById('xbBypassIps').value = r2.data || '';
@@ -133,30 +144,133 @@ createApp({
     } catch (e) {}
   }
 
-  async function updateXbCore(core, btn) {
-    const orig = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-spinner fa-spin me-1"></i> ...';
-    try {
-      const res = await fetch('api.php?action=update_core', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ core })
-      }).then(r => r.json());
-      const ok = res.status === 'OK';
-      if (window.Swal) Swal.fire(ok ? 'Berhasil' : 'Gagal', res.data, ok ? 'success' : 'error');
-      else alert(res.data);
-      if (ok) await loadXbSysExtras();
-    } catch (e) {
-      alert('Gagal terhubung ke server');
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = orig;
+  async function handleCoreBtnClick(core, btn) {
+    const st = xbCoreState[core];
+    const badgeEl = document.getElementById(st.badgeId);
+
+    // TAHAP 1: Cek versi terbaru saat tombol pertama kali diklik
+    if (st.step === 'check') {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa fa-spinner fa-spin me-1"></i> Mengecek...';
+      if (badgeEl) {
+        badgeEl.className = 'badge bg-secondary bg-opacity-25 text-reset';
+        badgeEl.textContent = 'Mengecek...';
+      }
+
+      try {
+        const res = await fetch('api.php?action=core_latest').then(r => r.json());
+        const lat = (res.status === 'OK' && res.data) ? (core === 'mihomo' ? res.data.mihomo : res.data.singbox) : '';
+        st.lat = lat || '';
+
+        if (!st.lat) {
+          if (badgeEl) {
+            badgeEl.className = 'badge bg-danger bg-opacity-25 text-danger';
+            badgeEl.textContent = 'Gagal cek';
+          }
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa fa-refresh me-1"></i> Cek Ulang ' + st.label;
+          if (window.Swal) Swal.fire('Gagal Mengecek', 'Tidak dapat terhubung ke GitHub untuk memeriksa versi ' + st.label + '.', 'error');
+          return;
+        }
+
+        if (normVer(st.cur) !== '' && normVer(st.cur) !== '-' && normVer(st.cur) === normVer(st.lat)) {
+          st.step = 'uptodate';
+          if (badgeEl) {
+            badgeEl.className = 'badge bg-success bg-opacity-25 text-success';
+            badgeEl.innerHTML = '<i class="fa fa-check me-1"></i>Versi terbaru';
+          }
+          btn.disabled = false;
+          btn.className = 'btn btn-outline-secondary btn-sm w-100 fw-semibold';
+          btn.innerHTML = '<i class="fa fa-check-circle me-1"></i> ' + st.label + ' Terbaru';
+          if (window.Swal) {
+            Swal.fire({
+              icon: 'info',
+              title: st.label + ' Sudah Terbaru',
+              text: 'Versi terpasang (' + st.cur + ') sudah merupakan rilis terbaru.',
+              timer: 2200,
+              showConfirmButton: false
+            });
+          }
+        } else {
+          st.step = 'update';
+          if (badgeEl) {
+            badgeEl.className = 'badge bg-warning text-dark';
+            badgeEl.innerHTML = '<i class="fa fa-arrow-up me-1"></i>Baru: ' + st.lat;
+          }
+          btn.disabled = false;
+          btn.className = 'btn btn-' + st.color + ' btn-sm w-100 fw-semibold';
+          btn.innerHTML = '<i class="fa fa-arrow-circle-up me-1"></i> Update ' + st.label;
+          if (window.Swal) {
+            Swal.fire({
+              icon: 'success',
+              title: 'Update ' + st.label + ' Tersedia!',
+              html: 'Versi saat ini: <b>' + st.cur + '</b><br>Versi terbaru: <b>' + st.lat + '</b><br><br>Klik tombol <b>Update ' + st.label + '</b> untuk memasang.',
+              confirmButtonText: 'OK'
+            });
+          }
+        }
+      } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa fa-search me-1"></i> Cek Update ' + st.label;
+      }
+      return;
+    }
+
+    // Jika sudah terbaru lalu diklik lagi, izinkan cek ulang
+    if (st.step === 'uptodate') {
+      st.step = 'check';
+      return handleCoreBtnClick(core, btn);
+    }
+
+    // TAHAP 2: Jalankan proses update saat tombol berubah menjadi "Update Sing-box / Mihomo"
+    if (st.step === 'update') {
+      if (window.Swal) {
+        const ask = await Swal.fire({
+          title: 'Update ' + st.label + '?',
+          html: '<div class="small text-start">Versi saat ini: <b>' + st.cur + '</b><br>Akan diperbarui ke: <b>' + st.lat + '</b><br><br>Unduhan diproses lewat <code>/tmp</code> dan layanan otomatis di-restart jika sedang berjalan.</div>',
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonText: 'Ya, Update Sekarang',
+          cancelButtonText: 'Batal'
+        });
+        if (!ask.isConfirmed) return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa fa-spinner fa-spin me-1"></i> Mengunduh...';
+      try {
+        const res = await fetch('api.php?action=update_core', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ core })
+        }).then(r => r.json());
+        const ok = res.status === 'OK';
+        if (window.Swal) Swal.fire(ok ? 'Berhasil' : 'Gagal', res.data, ok ? 'success' : 'error');
+        else alert(res.data);
+
+        if (ok) {
+          await loadXbSysExtras();
+          st.step = 'uptodate';
+          if (badgeEl) {
+            badgeEl.className = 'badge bg-success bg-opacity-25 text-success';
+            badgeEl.innerHTML = '<i class="fa fa-check me-1"></i>Versi terbaru';
+          }
+          btn.className = 'btn btn-outline-secondary btn-sm w-100 fw-semibold';
+          btn.innerHTML = '<i class="fa fa-check-circle me-1"></i> ' + st.label + ' Terbaru';
+        } else {
+          btn.innerHTML = '<i class="fa fa-arrow-circle-up me-1"></i> Update ' + st.label;
+        }
+      } catch (e) {
+        btn.innerHTML = '<i class="fa fa-arrow-circle-up me-1"></i> Update ' + st.label;
+        alert('Gagal terhubung ke server');
+      } finally {
+        btn.disabled = false;
+      }
     }
   }
 
-  btnUpdSb.addEventListener('click', function() { updateXbCore('sing-box', this); });
-  btnUpdMh.addEventListener('click', function() { updateXbCore('mihomo', this); });
+  btnUpdSb.addEventListener('click', function() { handleCoreBtnClick('sing-box', this); });
+  btnUpdMh.addEventListener('click', function() { handleCoreBtnClick('mihomo', this); });
 
   btnSaveBypass.addEventListener('click', async function() {
     const btn = this, orig = btn.innerHTML;

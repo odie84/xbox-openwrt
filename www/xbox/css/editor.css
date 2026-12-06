@@ -121,3 +121,21 @@ body.dark-mode .CodeMirror.cm-s-default .cm-bracket-color {
   background: #161920 !important;
   border-right-color: #30363d !important;
 }
+
+/* Samakan latar Ace Editor & Textarea pada Tema Terang dengan xbox-bento */
+html[data-bs-theme="light"] .ace-xbox-box,
+html[data-bs-theme="light"] .ace_editor.ace-tm,
+html[data-bs-theme="light"] textarea.form-control {
+  background-color: #e8ecf1 !important;
+  color: #1e293b !important;
+  border-color: #cbd5e1 !important;
+}
+html[data-bs-theme="light"] .ace_editor.ace-tm .ace_gutter {
+  background-color: #dce2e9 !important;
+  color: #475569 !important;
+  border-right: 1px solid #cbd5e1;
+}
+html[data-bs-theme="light"] .ace_editor.ace-tm .ace_marker-layer .ace_active-line,
+html[data-bs-theme="light"] .ace_editor.ace-tm .ace_gutter-active-line {
+  background-color: rgba(148, 163, 184, 0.25) !important;
+}

@@ -84,7 +84,11 @@ check_session(); ?>
             <div class="card">
               <div class="card-header mb-2">
                 <span>DNS Mode</span>
-                <svg class="xb-bento-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                <svg class="xb-bento-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="2" y1="12" x2="22" y2="12"></line>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
               </div>
               <div class="card-body">
                 <div class="xb-bento-val text-truncate" :class="dns_mode === 'Fake-IP' ? 'text-warning' : 'text-success'">{{ dns_mode }}</div>
@@ -95,7 +99,10 @@ check_session(); ?>
               <div class="card-header mb-2">
                 <span>QUIC</span>
                 <a href="#" id="xbBtnToggleQuic" class="xb-action-btn" :class="quic_status === 'Disabled' ? 'text-danger' : 'text-info'" title="Klik untuk Enable / Disable QUIC">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                    <line x1="12" y1="2" x2="12" y2="12"></line>
+                  </svg>
                 </a>
               </div>
               <div class="card-body">
@@ -106,7 +113,11 @@ check_session(); ?>
             <div class="card">
               <div class="card-header mb-2">
                 <span>IP Stack</span>
-                <svg class="xb-bento-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><line x1="4" y1="10" x2="20" y2="10"></line><line x1="10" y1="4" x2="10" y2="20"></line></svg>
+                <svg class="xb-bento-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                  <line x1="4" y1="10" x2="20" y2="10"></line>
+                  <line x1="10" y1="4" x2="10" y2="20"></line>
+                </svg>
               </div>
               <div class="card-body">
                 <div class="xb-bento-val text-truncate text-primary">{{ ip_stack }}</div>
@@ -140,10 +151,10 @@ check_session(); ?>
               </div>
             </div>
           </div>
-        
+
         </main>
 
-                <section class="content-area">
+        <section class="content-area">
           <!-- 1. Service Control Dropdown Card -->
           <div class="card">
             <div class="card-header xb-log-header" data-bs-toggle="collapse" data-bs-target="#xbSvcCtrlBody" aria-expanded="true" aria-controls="xbSvcCtrlBody">
@@ -217,25 +228,23 @@ check_session(); ?>
 
           <!-- 3. System Log Dropdown Card (Kiri) -->
           <div class="card">
-            <div class="card-header xb-log-header mb-0" data-bs-toggle="collapse" data-bs-target="#xbLiveLogBody" aria-expanded="true" aria-controls="xbLiveLogBody">
-              <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="fw-bold" style="color:var(--text-primary);"><i class="fa fa-terminal me-2"></i>System Log</span>
-                <select id="xbDashLogSelect" @click.stop class="form-select form-select-sm py-0 px-2" style="width:auto;font-size:0.78rem;height:26px;">
+            <div class="card-header xb-log-header mb-0 d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#xbLiveLogBody" aria-expanded="true" aria-controls="xbLiveLogBody">
+              <span class="fw-bold" style="color:var(--text-primary);"><i class="fa fa-terminal me-2"></i>System Log</span>
+              <span class="xb-action-btn flex-shrink-0" title="Buka / Tutup"><i class="fa fa-chevron-up xb-chevron" style="font-size:0.78rem;"></i></span>
+            </div>
+            <div class="collapse show mt-2" id="xbLiveLogBody">
+              <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <select id="xbDashLogSelect" class="form-select form-select-sm py-0 ps-2 pe-4" style="width:auto;font-size:0.78rem;height:26px;">
                   <option value="runs" selected>Service Log</option>
                   <option value="sing-box">Sing-box Log</option>
                   <option value="mihomo">Mihomo Log</option>
                 </select>
-              </div>
-              <div class="d-flex align-items-center gap-2">
-                <a href="#" id="xbDashLogClear" @click.stop.prevent="clearLog" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.78rem;">
+                <a href="#" id="xbDashLogClear" @click.prevent="clearLog" class="btn btn-sm btn-outline-danger py-0 px-2 text-nowrap" style="font-size:0.78rem;">
                   <i class="fa fa-trash me-1"></i>Clear
                 </a>
-                <span class="xb-action-btn"><i class="fa fa-chevron-up xb-chevron" style="font-size:0.78rem;"></i></span>
               </div>
-            </div>
-            <div class="collapse show mt-3" id="xbLiveLogBody">
-              <pre id="xbDashLogBox" ref="log" v-html="formattedLog" class="form-control xbox-log-box" style="height:13.8rem !important;max-height:13.8rem !important;flex:1 1 auto;"></pre>
-              <pre id="xbCustomLogBox" class="form-control xbox-log-box d-none" style="height:13.8rem !important;max-height:13.8rem !important;flex:1 1 auto;"></pre>
+              <pre id="xbDashLogBox" ref="log" v-html="formattedLog" class="form-control xbox-log-box" style="height:12.2rem !important;max-height:12.2rem !important;flex:1 1 auto;"></pre>
+              <pre id="xbCustomLogBox" class="form-control xbox-log-box d-none" style="height:12.2rem !important;max-height:12.2rem !important;flex:1 1 auto;"></pre>
             </div>
           </div>
 
@@ -248,11 +257,11 @@ check_session(); ?>
             <div class="collapse show mt-3" id="xbMenuToolsBody">
               <div class="card-body">
                 <div class="d-flex flex-column gap-2">
-                  <a href="#cardFullConfig" onclick="openFullCard('cardFullConfig', 'xbFullConfigBody'); return false;" class="xb-inner-row d-flex justify-content-between align-items-center text-decoration-none text-reset">
+                  <a href="#xbColConfig" onclick="openFullCard('cardFullConfigConverter', 'xbFullConfigConverterBody', 'xbColConfig'); return false;" class="xb-inner-row d-flex justify-content-between align-items-center text-decoration-none text-reset">
                     <span class="small fw-semibold"><i class="fa fa-gear text-info me-2"></i>Config</span>
                     <i class="fa fa-angle-right text-muted"></i>
                   </a>
-                  <a href="#cardFullConverter" onclick="openFullCard('cardFullConverter', 'xbFullConverterBody'); return false;" class="xb-inner-row d-flex justify-content-between align-items-center text-decoration-none text-reset">
+                  <a href="#xbColConverter" onclick="openFullCard('cardFullConfigConverter', 'xbFullConfigConverterBody', 'xbColConverter'); return false;" class="xb-inner-row d-flex justify-content-between align-items-center text-decoration-none text-reset">
                     <span class="small fw-semibold"><i class="fa fa-exchange text-primary me-2"></i>Converter</span>
                     <i class="fa fa-angle-right text-muted"></i>
                   </a>
@@ -276,39 +285,46 @@ check_session(); ?>
 
         <!-- BARIS BAWAH: Kartu Full-Width Collapsible (Config & Converter) -->
         <div class="d-flex flex-column gap-3 mt-3">
-          <!-- Kartu Full-Width 1: Config Editor -->
-          <div class="xb-bento-card" id="cardFullConfig">
-            <div class="d-flex justify-content-between align-items-center xb-log-header collapsed" data-bs-toggle="collapse" data-bs-target="#xbFullConfigBody" aria-expanded="false" aria-controls="xbFullConfigBody">
+          <!-- Kartu Full-Width Gabungan: Config Converter (Kiri) & Config Editor (Kanan) -->
+          <div class="xb-bento-card" id="cardFullConfigConverter">
+            <div class="d-flex justify-content-between align-items-center xb-log-header collapsed" data-bs-toggle="collapse" data-bs-target="#xbFullConfigConverterBody" aria-expanded="false" aria-controls="xbFullConfigConverterBody">
               <div class="d-flex align-items-center gap-2">
-                <i class="fa fa-gear text-info"></i>
-                <span class="fw-bold" style="color:var(--text-primary);">Config Editor</span>
-                <span class="small text-muted d-none d-sm-inline">— Edit &amp; validasi profil Sing-box / Mihomo</span>
+                <i class="fa fa-sliders text-primary"></i>
+                <span class="fw-bold" style="color:var(--text-primary);">Converter &amp; Config Editor</span>
+                <span class="small text-muted d-none d-md-inline">— Konversi Link/Sub (Kiri) &amp; Edit Profil JSON/YAML (Kanan)</span>
               </div>
-              <span class="xb-action-btn" title="Buka / Tutup Config Editor">
+              <span class="xb-action-btn" title="Buka / Tutup Converter & Config">
                 <i class="fa fa-chevron-up xb-chevron" style="font-size:0.78rem;"></i>
               </span>
             </div>
-            <div class="collapse mt-3" id="xbFullConfigBody">
-              <iframe class="xb-embed-frame" data-src="config.php" style="height: 615px;"></iframe>
+            <div class="collapse mt-3" id="xbFullConfigConverterBody">
+              <div class="row g-3">
+                <div class="col-12 col-lg-6" id="xbColConverter">
+                  <div class="d-flex justify-content-between align-items-center xb-log-header px-2 py-1 mb-2 rounded border" style="background:var(--code-bg);" data-bs-toggle="collapse" data-bs-target="#xbInnerConvBody" aria-expanded="true" aria-controls="xbInnerConvBody">
+                    <span class="small fw-semibold" style="color:var(--text-primary);"><i class="fa fa-exchange text-primary me-1"></i> Config Converter</span>
+                    <span class="xb-action-btn" style="width:24px;height:24px;" title="Lipat / Buka Converter">
+                      <i class="fa fa-chevron-up xb-chevron" style="font-size:0.72rem;"></i>
+                    </span>
+                  </div>
+                  <div class="collapse show" id="xbInnerConvBody">
+                    <iframe class="xb-embed-frame" data-src="converter.php" style="height: 640px;"></iframe>
+                  </div>
+                </div>
+                <div class="col-12 col-lg-6" id="xbColConfig">
+                  <div class="d-flex justify-content-between align-items-center xb-log-header px-2 py-1 mb-2 rounded border" style="background:var(--code-bg);" data-bs-toggle="collapse" data-bs-target="#xbInnerCfgBody" aria-expanded="true" aria-controls="xbInnerCfgBody">
+                    <span class="small fw-semibold" style="color:var(--text-primary);"><i class="fa fa-gear text-info me-1"></i> Config Editor</span>
+                    <span class="xb-action-btn" style="width:24px;height:24px;" title="Lipat / Buka Config Editor">
+                      <i class="fa fa-chevron-up xb-chevron" style="font-size:0.72rem;"></i>
+                    </span>
+                  </div>
+                  <div class="collapse show" id="xbInnerCfgBody">
+                    <iframe class="xb-embed-frame" data-src="config.php" style="height: 640px;"></iframe>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <!-- Kartu Full-Width 2: Config Converter -->
-          <div class="xb-bento-card" id="cardFullConverter">
-            <div class="d-flex justify-content-between align-items-center xb-log-header collapsed" data-bs-toggle="collapse" data-bs-target="#xbFullConverterBody" aria-expanded="false" aria-controls="xbFullConverterBody">
-              <div class="d-flex align-items-center gap-2">
-                <i class="fa fa-exchange text-primary"></i>
-                <span class="fw-bold" style="color:var(--text-primary);">Config Converter</span>
-                <span class="small text-muted d-none d-sm-inline">— Konversi Link / Subscription ke JSON &amp; YAML</span>
-              </div>
-              <span class="xb-action-btn" title="Buka / Tutup Converter">
-                <i class="fa fa-chevron-up xb-chevron" style="font-size:0.78rem;"></i>
-              </span>
-            </div>
-            <div class="collapse mt-3" id="xbFullConverterBody">
-              <iframe class="xb-embed-frame" data-src="converter.php" style="height: 635px;"></iframe>
-            </div>
-          </div>
           <!-- Kartu Full-Width 3: System Settings -->
           <div class="xb-bento-card" id="cardFullSystem">
             <div class="d-flex justify-content-between align-items-center xb-log-header collapsed" data-bs-toggle="collapse" data-bs-target="#xbFullSystemBody" aria-expanded="false" aria-controls="xbFullSystemBody">
@@ -339,44 +355,115 @@ check_session(); ?>
               </span>
             </div>
             <div class="collapse mt-3" id="xbFullAboutBody">
-              <iframe class="xb-embed-frame" data-src="about.php" style="height: 330px;"></iframe>
+              <iframe class="xb-embed-frame" data-src="about.php" style="height: 410px;"></iframe>
             </div>
           </div>
         </div>
 
-          <!-- 3. Menu & Tools Dropdown Card -->
-          </div>
-
+        <!-- 3. Menu & Tools Dropdown Card -->
       </div>
-      <?php include('footer.php'); ?>
+
     </div>
+    <?php include('footer.php'); ?>
+  </div>
   </div>
   <?php include("javascript.php"); ?>
   <script src="js/index.js?v=<?php echo filemtime(__DIR__ . "/js/index.js"); ?>"></script>
   <script src="js/dash-log.js?v=<?php echo filemtime(__DIR__ . '/js/dash-log.js'); ?>"></script>
   <script>
-  function openFullCard(cardId, bodyId) {
-    var cardEl = document.getElementById(cardId);
-    var bodyEl = document.getElementById(bodyId);
-    if (!bodyEl || !window.bootstrap) return;
-    var inst = bootstrap.Collapse.getOrCreateInstance(bodyEl, { toggle: false });
-    if (bodyEl.classList.contains('show')) {
-      inst.hide();
-    } else {
-      inst.show();
-      if (cardEl) {
+    function openFullCard(cardId, bodyId, targetId) {
+      var cardEl = document.getElementById(cardId);
+      var bodyEl = document.getElementById(bodyId);
+      var targetEl = targetId ? document.getElementById(targetId) : null;
+      if (!bodyEl || !window.bootstrap) return;
+
+      var scrollToTarget = function() {
+        if (targetEl) {
+          var innerCol = targetEl.querySelector('.collapse');
+          if (innerCol && !innerCol.classList.contains('show')) {
+            bootstrap.Collapse.getOrCreateInstance(innerCol, { toggle: false }).show();
+          }
+        }
+        var el = targetEl || cardEl;
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.style.borderRadius = '14px';
+        el.classList.remove('xb-jump-highlight');
+        void el.offsetWidth;
+        el.classList.add('xb-jump-highlight');
         setTimeout(function() {
-          cardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 80);
+          el.classList.remove('xb-jump-highlight');
+        }, 650);
+      };
+
+      if (bodyEl.classList.contains('show')) {
+        scrollToTarget();
+        return;
       }
+
+      var done = false;
+      var finish = function() {
+        if (done) return;
+        done = true;
+        scrollToTarget();
+      };
+
+      bodyEl.addEventListener('shown.bs.collapse', function onShown() {
+        bodyEl.removeEventListener('shown.bs.collapse', onShown);
+        finish();
+      });
+
+      var inst = bootstrap.Collapse.getOrCreateInstance(bodyEl, { toggle: false });
+      inst.show();
+      setTimeout(finish, 380);
     }
-  }
-  document.addEventListener('show.bs.collapse', function(e) {
-    var fr = e.target && e.target.querySelector ? e.target.querySelector('iframe.xb-embed-frame[data-src]') : null;
-    if (fr && !fr.getAttribute('src')) {
-      fr.setAttribute('src', fr.getAttribute('data-src'));
+
+    function triggerBlueHighlight(el) {
+      if (!el) return;
+      el.style.borderRadius = '14px';
+      el.classList.remove('xb-jump-highlight');
+      void el.offsetWidth;
+      el.classList.add('xb-jump-highlight');
+      if (el._xbHlTimer) clearTimeout(el._xbHlTimer);
+      el._xbHlTimer = setTimeout(function() {
+        el.classList.remove('xb-jump-highlight');
+      }, 650);
     }
-  });
+
+    ['show.bs.collapse', 'hide.bs.collapse'].forEach(function(evtName) {
+      document.addEventListener(evtName, function(e) {
+        if (!e.target || !e.target.closest) return;
+        var card = e.target.closest('#xbColConverter, #xbColConfig, .card, .xb-bento-card');
+        if (card) triggerBlueHighlight(card);
+
+        if (evtName === 'show.bs.collapse' && e.target.querySelectorAll) {
+          var frames = e.target.querySelectorAll('iframe.xb-embed-frame[data-src]');
+          frames.forEach(function(fr) {
+            if (!fr.getAttribute('src')) {
+              fr.setAttribute('src', fr.getAttribute('data-src'));
+            }
+          });
+        }
+      });
+    });
+  </script>
+  <script id="xb-parent-mirror-router">
+    window.addEventListener('message', function(ev) {
+      if (!ev.data || ev.data.type !== 'xb-mirror-to-editor') return;
+      var cfgFrame = document.querySelector('iframe.xb-embed-frame[data-src="config.php"]');
+      if (!cfgFrame) return;
+      if (!cfgFrame.getAttribute('src')) {
+        cfgFrame.setAttribute('src', cfgFrame.getAttribute('data-src'));
+        cfgFrame.addEventListener('load', function onLoad() {
+          cfgFrame.removeEventListener('load', onLoad);
+          setTimeout(function() {
+            if (cfgFrame.contentWindow) cfgFrame.contentWindow.postMessage(ev.data, '*');
+          }, 400);
+        });
+      } else if (cfgFrame.contentWindow) {
+        cfgFrame.contentWindow.postMessage(ev.data, '*');
+      }
+    });
   </script>
 </body>
 

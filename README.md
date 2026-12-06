@@ -48,7 +48,7 @@ Sebelum memasang X-box (atau jika memasang secara manual), pastikan paket-paket 
 Skrip `install.sh` akan otomatis mendeteksi arsitektur CPU (`aarch64` / `x86_64`), memasang seluruh paket dependensi di atas, mengunduh Web UI X-box, serta mengunduh biner **Sing-box** dan **Mihomo**:
 
 ```sh
-wget -qO- https://githubusercontent.com | sh
+wget -qO- https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh | sh
 ```
 
 Setelah selesai, buka panel melalui browser:

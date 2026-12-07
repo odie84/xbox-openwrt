@@ -66,3 +66,55 @@ chmod +x /etc/init.d/xbox /etc/xbox/scripts/* /etc/xbox/bin/* 2>/dev/null || tru
 
 LAN_IP=$(uci -q get network.lan.ipaddr 2>/dev/null | cut -d'/' -f1 || echo "192.168.1.1")
 echo "=== Instalasi Selesai! Buka http://${LAN_IP}/xbox/ ==="
+
+# Pastikan setting.ini & direktori rule-set tersedia agar layanan siap Start
+mkdir -p /etc/xbox/run/state /etc/xbox/mihomo/rule_providers /etc/xbox/sing-box/rules
+if [ ! -f /etc/xbox/setting.ini ]; then
+  cat << 'INI' > /etc/xbox/setting.ini
+bin_list="sing-box mihomo"
+profile_sing-box="Multi_dns"
+profile_mihomo="default"
+bin_name="sing-box"
+
+bin_dir="/etc/xbox/bin"
+bin_path="${bin_dir}/${bin_name}"
+
+box_dir="/etc/xbox"
+settings="${box_dir}/setting.ini"
+box_run="${box_dir}/run"
+box_pid="${box_run}/${bin_name}.pid"
+bin_log="${box_run}/${bin_name}.log"
+box_log="${box_run}/runs.log"
+run_state="${box_run}/state"
+
+network_mode="tproxy"
+tproxy_port="9898"
+redir_port="9797"
+
+box_user_group="root:root"
+auto_modify_config="true"
+quic="disable"
+mihomo_dns_forward="enable"
+mihomo_enhanced_mode="fake-ip"
+proxy_mode="core"
+ipv6="false"
+hotplug_enabled="true"
+
+proxy_tcp="true"
+proxy_udp="true"
+
+name_mihomo_config="config.yaml"
+mihomo_config="${box_dir}/mihomo/${name_mihomo_config}"
+
+name_sing_config="config.json"
+sing_config="${box_dir}/sing-box/${name_sing_config}"
+
+lan_bridge="br-lan"
+routing_mark="0x29A"
+proxy_fwmark="0x1000000"
+proxy_route_table="2024"
+pref="32765"
+bypass_ips=""
+INI
+  chmod 644 /etc/xbox/setting.ini
+fi

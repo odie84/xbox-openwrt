@@ -593,43 +593,51 @@ switch ($action) {
     break;
 
   case 'xbox_latest':
-    $gh = 'https://github.' . 'com/odie84/xbox-openwrt/releases/latest';
-    $cmd = 'curl -fsSLI -o /dev/null -w "%{url_effective}" --connect-timeout 6 --max-time 10 -H "User-Agent: Mozilla/5.0" ' . escapeshellarg($gh) . ' 2>/dev/null';
-    $eff = trim(shell_exec($cmd) ?: '');
+    $edition = basename(__DIR__);
+    $apiUrl = 'https://api.github.' . 'com/repos/odie84/xbox-openwrt/releases?per_page=30';
+    $cmd = 'curl -fsSL --connect-timeout 6 --max-time 12 -H "User-Agent: Mozilla/5.0" ' . escapeshellarg($apiUrl) . ' 2>/dev/null';
+    $releases = json_decode(shell_exec($cmd) ?: '', true);
     $lat = '';
-    if (preg_match('/\/tag\/xbox-([^\/\s?#]+)/', $eff, $m)) {
-      $lat = 'v' . ltrim($m[1], 'v');
+    $pat = '/^' . preg_quote($edition, '/') . '-(\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?)$/';
+    if (is_array($releases)) {
+      foreach ($releases as $rel) {
+        if (!empty($rel['draft']) || !empty($rel['prerelease'])) continue;
+        $tag = trim($rel['tag_name'] ?? '');
+        if (preg_match($pat, $tag, $m)) {
+          $lat = 'v' . ltrim($m[1], 'v');
+          break;
+        }
+      }
     }
-    json_out(['latest' => $lat]);
+    json_out(['latest' => $lat, 'edition' => $edition]);
     break;
 
   case 'update_xbox':
     @set_time_limit(300);
     @ignore_user_abort(true);
+    $edition = basename(__DIR__);
     $ver = preg_replace('/[^0-9a-zA-Z.-]/', '', ltrim(trim($input['version'] ?? ''), 'v'));
     if ($ver === '') {
       json_out('Versi rilis target tidak valid.', 'ERROR');
     }
-    $url = 'https://github.' . "com/odie84/xbox-openwrt/releases/download/xbox-{$ver}/xbox-{$ver}_aarch64.tar.gz";
-    $tmpTar = "/tmp/xbox-upd-{$ver}.tar.gz";
-    $tmpExt = "/tmp/xbox-upd-ext";
+    $url = 'https://github.' . "com/odie84/xbox-openwrt/releases/download/{$edition}-{$ver}/{$edition}-{$ver}_aarch64.tar.gz";
+    $tmpTar = "/tmp/{$edition}-upd-{$ver}.tar.gz";
+    $tmpExt = "/tmp/{$edition}-upd-ext";
 
     shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
-    $dlCmd = 'curl -fL --connect-timeout 10 --max-time 180 -o ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($url) . ' 2>&1';
-    $dlOut = shell_exec($dlCmd) ?: '';
+    shell_exec('curl -fL --connect-timeout 10 --max-time 180 -o ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($url) . ' 2>&1');
     if (!file_exists($tmpTar) || filesize($tmpTar) < 10240) {
       @unlink($tmpTar);
-      json_out('Gagal mengunduh paket rilis v' . $ver . '.', 'ERROR');
+      json_out("Gagal mengunduh paket rilis {$edition} v{$ver}.", 'ERROR');
     }
 
     @mkdir($tmpExt, 0755, true);
     shell_exec('tar -xzf ' . escapeshellarg($tmpTar) . ' -C ' . escapeshellarg($tmpExt) . ' 2>&1');
-    if (!is_dir($tmpExt . '/www/xbox-bento')) {
+    if (!is_dir($tmpExt . '/www/' . $edition)) {
       shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
-      json_out('Isi arsip rilis tidak valid.', 'ERROR');
+      json_out("Isi arsip rilis tidak sesuai dengan edisi {$edition}.", 'ERROR');
     }
 
-    // Perbarui Web UI & skrip inti tanpa menghapus profil VPN, setting.ini, maupun biner core
     shell_exec('cp -af ' . escapeshellarg($tmpExt . '/www/.') . ' /www/');
     if (is_dir($tmpExt . '/etc/xbox/scripts')) {
       shell_exec('cp -af ' . escapeshellarg($tmpExt . '/etc/xbox/scripts/.') . ' /etc/xbox/scripts/');
@@ -641,7 +649,7 @@ switch ($action) {
     shell_exec('chmod +x /etc/init.d/xbox /etc/xbox/scripts/* 2>/dev/null');
     shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
 
-    json_out('X-box berhasil diperbarui ke v' . $ver . '! Halaman akan dimuat ulang.');
+    json_out(strtoupper($edition) . ' berhasil diperbarui ke v' . $ver . '! Halaman akan dimuat ulang.');
     break;
 
   case 'core_latest':

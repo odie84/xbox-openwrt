@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-VER="0.1.0-r1"
+VER="0.1.0-r2"
 GH="github.""com"
 URL="https://${GH}/odie84/xbox-openwrt/releases/download/xbox-bento-${VER}/xbox-bento-${VER}_aarch64.tar.gz"
 TMP_TAR="/tmp/xbox-bento-${VER}_aarch64.tar.gz"

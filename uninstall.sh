@@ -1,8 +1,12 @@
 #!/bin/sh
-echo "=== Menghapus X-box dari OpenWrt ==="
-/etc/init.d/xbox stop 2>/dev/null || true
-/etc/init.d/xbox disable 2>/dev/null || true
-rm -f /etc/init.d/xbox /etc/hotplug.d/iface/99-xbox
-rm -rf /www/xbox /www/xbox-bento /etc/xbox
-nft delete table inet xbox 2>/dev/null || true
-echo "=== X-box berhasil dihapus bersih! ==="
+set -e
+
+echo "=== Menghapus X-box Transparent Proxy Manager ==="
+/etc/init.d/xbox stop >/dev/null 2>&1 || true
+/etc/init.d/xbox disable >/dev/null 2>&1 || true
+
+nft delete table inet x-box >/dev/null 2>&1 || true
+rm -f /etc/hotplug.d/iface/99-xbox /etc/init.d/xbox /tmp/xbox.log
+rm -rf /www/xbox /www/xbox-bento /etc/xbox /tmp/xbox-run
+
+echo "=== X-box berhasil dihapus sepenuhnya! ==="

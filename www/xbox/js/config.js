@@ -25,9 +25,6 @@ createApp({
   data() {
     return {
       isInitialLoad: true,
-      importUrl: "",
-      saveToast: "",
-      toastTimer: null,
       sys: {
         network_mode: "tproxy",
         disable_quic: true,
@@ -101,6 +98,18 @@ createApp({
   },
   methods: {
     formatJson() {
+      if (this.currentExt === "yaml") {
+        const cleaned = (this.config.content || "")
+          .replace(/\r\n/g, "\n")
+          .split("\n")
+          .map((l) => l.replace(/[ \t]+$/g, ""))
+          .join("\n")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim() + "\n";
+        this.config.content = cleaned;
+        this.showToast("YAML berhasil dirapikan", "success");
+        return;
+      }
       try {
         const parsed = JSON.parse(this.config.content);
         this.config.content = JSON.stringify(parsed, null, 2);
@@ -139,179 +148,6 @@ createApp({
         timer: 2000,
         timerProgressBar: true,
       });
-    },
-    importAccountUrl() {
-      const raw = this.importUrl.trim();
-      if (!raw) {
-        return Swal.fire({
-          icon: "warning",
-          title: "URL Kosong",
-          text: "Tempel link vmess://, vless://, atau trojan:// terlebih dahulu.",
-        });
-      }
-      try {
-        let node = null;
-        if (raw.startsWith("vmess://")) {
-          const decoded = JSON.parse(atob(raw.slice(8)));
-          node = {
-            type: "vmess",
-            tag: decoded.ps || "vmess-node",
-            server: decoded.add,
-            server_port: parseInt(decoded.port, 10),
-            uuid: decoded.id,
-            alter_id: parseInt(decoded.aid || 0, 10),
-            security: decoded.scy || "auto",
-            network: decoded.net || "tcp",
-            tls: decoded.tls === "tls",
-            sni: decoded.sni || decoded.host || decoded.add,
-            path: decoded.path || "/",
-            host: decoded.host || decoded.add,
-          };
-        } else if (raw.startsWith("vless://") || raw.startsWith("trojan://")) {
-          const isVless = raw.startsWith("vless://");
-          const u = new URL(raw);
-          const params = u.searchParams;
-          node = {
-            type: isVless ? "vless" : "trojan",
-            tag:
-              decodeURIComponent(u.hash.replace(/^#/, "")) ||
-              (isVless ? "vless-node" : "trojan-node"),
-            server: u.hostname,
-            server_port: parseInt(u.port || 443, 10),
-            uuid: isVless ? u.username : "",
-            password: !isVless ? u.username : "",
-            network: params.get("type") || "tcp",
-            tls:
-              (params.get("security") || (isVless ? "none" : "tls")) === "tls",
-            sni: params.get("sni") || params.get("peer") || u.hostname,
-            path: params.get("path") || "/",
-            host: params.get("host") || u.hostname,
-          };
-        } else {
-          throw new Error(
-            "Protokol tidak didukung. Gunakan vmess://, vless://, atau trojan://",
-          );
-        }
-
-        if (this.currentExt === "json") {
-          const sbOutbound = {
-            type: node.type,
-            tag: "proxy",
-            server: node.server,
-            server_port: node.server_port,
-          };
-          if (node.type === "vmess") {
-            sbOutbound.uuid = node.uuid;
-            sbOutbound.security = node.security;
-            sbOutbound.alter_id = node.alter_id;
-          } else if (node.type === "vless") {
-            sbOutbound.uuid = node.uuid;
-          } else if (node.type === "trojan") {
-            sbOutbound.password = node.password;
-          }
-          if (node.tls)
-            sbOutbound.tls = {
-              enabled: true,
-              server_name: node.sni,
-              insecure: false,
-            };
-          if (node.network === "ws")
-            sbOutbound.transport = {
-              type: "ws",
-              path: node.path,
-              headers: { Host: node.host },
-            };
-
-          if (this.config.content.trim()) {
-            try {
-              const cfg = JSON.parse(this.config.content);
-              if (Array.isArray(cfg.outbounds)) {
-                let replaced = false;
-                cfg.outbounds = cfg.outbounds.map((o) => {
-                  if (
-                    !replaced &&
-                    (o.tag === "proxy" ||
-                      o.type === "vmess" ||
-                      o.type === "vless" ||
-                      o.type === "trojan")
-                  ) {
-                    replaced = true;
-                    sbOutbound.tag = o.tag;
-                    return sbOutbound;
-                  }
-                  return o;
-                });
-                if (!replaced) cfg.outbounds.unshift(sbOutbound);
-                this.config.content = JSON.stringify(cfg, null, 2);
-                this.importUrl = "";
-                return this.showToast("Outbound JSON diperbarui!", "success");
-              }
-            } catch (e) {}
-          }
-          this.config.content = JSON.stringify(sbOutbound, null, 2);
-        } else {
-          let yamlLines = [
-            "proxies:",
-            "  - name: " + JSON.stringify(node.tag),
-            "    type: " + node.type,
-            "    server: " + node.server,
-            "    port: " + node.server_port,
-          ];
-          if (node.type === "vmess") {
-            yamlLines.push(
-              "    uuid: " + node.uuid,
-              "    alterId: " + node.alter_id,
-              "    cipher: " + node.security,
-            );
-          } else if (node.type === "vless") {
-            yamlLines.push("    uuid: " + node.uuid);
-          } else if (node.type === "trojan") {
-            yamlLines.push("    password: " + node.password);
-          }
-          yamlLines.push("    udp: true");
-          if (node.tls) {
-            yamlLines.push(
-              "    tls: true",
-              "    servername: " + node.sni,
-              "    skip-cert-verify: true",
-              "    client-fingerprint: chrome",
-            );
-          }
-          if (node.network === "ws") {
-            yamlLines.push(
-              "    network: ws",
-              "    ws-opts:",
-              "      path: " + node.path,
-              "      headers:",
-              "        Host: " + node.host,
-            );
-          }
-
-          if (
-            this.config.content.trim() &&
-            /^proxies:/m.test(this.config.content)
-          ) {
-            this.config.content = this.config.content.replace(
-              /^proxies:[\s\S]*?(?=^[a-zA-Z0-9_-]+:|(?![\s\S]))/m,
-              yamlLines.join("\n") + "\n",
-            );
-          } else {
-            this.config.content = yamlLines.join("\n") + "\n";
-          }
-        }
-
-        if (!this.config.profileName) {
-          this.config.profileName = node.tag.replace(/[^a-zA-Z0-9_-]/g, "_");
-        }
-        this.importUrl = "";
-        this.showToast("Akun berhasil diimpor!", "success");
-      } catch (err) {
-        Swal.fire({
-          icon: "error",
-          title: "Gagal Import URL",
-          text: err.message,
-        });
-      }
     },
     saveSystemSettings() {
       axios
@@ -361,10 +197,8 @@ createApp({
         });
     },
     saveProfile() {
-      const isSpecial =
-        this.config.selectedProfile === "" ||
-        this.config.selectedProfile === "__setting_ini__";
-      if (!isSpecial && !this.config.profileName.trim()) {
+      const isActiveDefault = this.config.selectedProfile === "";
+      if (!isActiveDefault && !this.config.profileName.trim()) {
         return Swal.fire({
           icon: "warning",
           title: "Nama Profil Kosong",
@@ -375,12 +209,9 @@ createApp({
         .post("api.php", {
           action: "save_raw_config",
           mode: this.config.mode,
-          profile:
-            this.config.selectedProfile === "__setting_ini__"
-              ? "__setting_ini__"
-              : this.config.selectedProfile === ""
-                ? "__active_default__"
-                : this.config.profileName.trim(),
+          profile: isActiveDefault
+            ? "__active_default__"
+            : this.config.profileName.trim(),
           content: this.config.content,
         })
         .then((res) => {
@@ -394,11 +225,9 @@ createApp({
               showConfirmButton: false,
             });
             this.getProfiles(this.config.mode);
-            if (
-              res.data.data !== "setting.ini" &&
-              res.data.data !== "Active Default Config"
-            )
+            if (res.data.data !== "Active Default Config") {
               this.config.selectedProfile = res.data.data;
+            }
           } else {
             Swal.fire({
               icon: "error",
@@ -438,8 +267,8 @@ createApp({
               this.showToast("Profil berhasil dihapus", "success");
               this.config.selectedProfile = "";
               this.config.profileName = "";
-              this.config.content = "";
               this.getProfiles(this.config.mode);
+              this.loadProfileContent();
             });
         }
       });
@@ -455,9 +284,9 @@ createApp({
         this.sys.ipv6 = !!t.ipv6;
         this.sys.mihomo_dns_forward = t.mihomo_dns_forward !== false;
         const coreMap = {
-        0: "sing-box",
-        1: "mihomo",
-      };
+          0: "sing-box",
+          1: "mihomo",
+        };
         const activeKey = coreMap[Number(t.mode)] || "sing-box";
         this.getProfiles(t.mode);
         if (t.profile && t.profile[activeKey]) {

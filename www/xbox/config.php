@@ -143,7 +143,7 @@ html:not([data-bs-theme="dark"]) body:not([data-bs-theme="dark"]):not(.dark-mode
                       <i class="fa fa-code me-1 text-primary"></i>Raw Configuration ({{ currentExt.toUpperCase() }})
                     </label>
                     <div class="btn-group btn-group-sm">
-                      <button type="button" class="btn btn-outline-secondary" @click="formatJson" v-if="currentExt === 'json'">
+                      <button type="button" class="btn btn-outline-secondary" @click="formatJson">
                         <i class="fa fa-indent me-1"></i>Format
                       </button>
                       <button type="button" class="btn btn-outline-secondary" @click="copyConfig">

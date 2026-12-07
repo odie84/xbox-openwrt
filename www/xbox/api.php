@@ -123,6 +123,7 @@ switch ($action) {
     json_out([
       'network_mode' => $net_mode,
       'dns_mode' => $dns_mode,
+      'ipv6' => $ipv6_en,
       'tunnel' => [
         'mode' => $cur_mode_idx,
         'network_mode' => $net_mode,
@@ -202,6 +203,9 @@ switch ($action) {
       $dst = $corePaths[$mIdx] ?? "$box_dir/sing-box/config.json";
       @mkdir(dirname($dst), 0755, true);
       file_put_contents($dst, $input['content'] ?? '', LOCK_EX);
+      if (file_exists('/etc/xbox/scripts/sync_config.sh')) {
+        @exec('/etc/xbox/scripts/sync_config.sh >/dev/null 2>&1');
+      }
       json_out('Active Default Config');
     }
     $info = $modes_map[intval($input['mode'] ?? $cur_mode_idx)] ?? $modes_map[0];
@@ -464,6 +468,7 @@ switch ($action) {
     if (strlen($pass) < 4) json_out('Password minimal 4 karakter!', 'ERROR');
     if ($pass !== $conf) json_out('Konfirmasi password tidak cocok!', 'ERROR');
     file_put_contents(get_auth_file(), json_encode(['password' => password_hash($pass, PASSWORD_DEFAULT)]), LOCK_EX);
+    @chmod(get_auth_file(), 0600);
     json_out('Password berhasil diubah');
     break;
 
@@ -603,7 +608,7 @@ switch ($action) {
     @ignore_user_abort(true);
     $ver = preg_replace('/[^0-9a-zA-Z.-]/', '', ltrim(trim($input['version'] ?? ''), 'v'));
     if ($ver === '') {
-      json_err('Versi rilis target tidak valid.');
+      json_out('Versi rilis target tidak valid.', 'ERROR');
     }
     $url = 'https://github.' . "com/odie84/xbox-openwrt/releases/download/xbox-{$ver}/xbox-{$ver}_aarch64.tar.gz";
     $tmpTar = "/tmp/xbox-upd-{$ver}.tar.gz";
@@ -614,14 +619,14 @@ switch ($action) {
     $dlOut = shell_exec($dlCmd) ?: '';
     if (!file_exists($tmpTar) || filesize($tmpTar) < 10240) {
       @unlink($tmpTar);
-      json_err('Gagal mengunduh paket rilis v' . $ver . '.');
+      json_out('Gagal mengunduh paket rilis v' . $ver . '.', 'ERROR');
     }
 
     @mkdir($tmpExt, 0755, true);
     shell_exec('tar -xzf ' . escapeshellarg($tmpTar) . ' -C ' . escapeshellarg($tmpExt) . ' 2>&1');
     if (!is_dir($tmpExt . '/www/xbox-bento')) {
       shell_exec('rm -rf ' . escapeshellarg($tmpTar) . ' ' . escapeshellarg($tmpExt));
-      json_err('Isi arsip rilis tidak valid.');
+      json_out('Isi arsip rilis tidak valid.', 'ERROR');
     }
 
     // Perbarui Web UI & skrip inti tanpa menghapus profil VPN, setting.ini, maupun biner core
@@ -640,7 +645,7 @@ switch ($action) {
     break;
 
   case 'core_latest':
-    $fetchTag = function($repo) {
+    $fetchTag = function ($repo) {
       $gh = 'https://github.' . 'com/' . $repo . '/releases/latest';
       $cmd = 'curl -fsSLI -o /dev/null -w "%{url_effective}" --connect-timeout 6 --max-time 10 -H "User-Agent: Mozilla/5.0" ' . escapeshellarg($gh) . ' 2>/dev/null';
       $eff = trim(shell_exec($cmd) ?: '');
@@ -731,18 +736,15 @@ switch ($action) {
     break;
 
   case 'get_hotplug':
-    $en = true;
-    if (file_exists($settings)) {
-      $s = file_get_contents($settings);
-      if (preg_match('/^\sHOTPLUG_ENABLED\s=\s*"?(false|0)"?/mi', $s)) $en = false;
-    }
+    $val = strtolower(get_setting('hotplug_enabled', $settings));
+    $en = !in_array($val, ['false', '0'], true);
     json_out(['enabled' => $en]);
     break;
 
   case 'save_hotplug':
     $en = !empty($input['enabled']);
     $val = $en ? 'true' : 'false';
-    set_setting('HOTPLUG_ENABLED', $val, $settings);
+    set_setting('hotplug_enabled', $val, $settings);
     if ($en) {
       @mkdir('/etc/hotplug.d/iface', 0755, true);
       @symlink('/etc/xbox/scripts/hotplug', '/etc/hotplug.d/iface/99-xbox');

@@ -33,8 +33,12 @@ function createTransport(data) {
   const transport = {};
   if (data.net && data.net !== "tcp") {
     transport.type = data.net;
-    if (data.path) transport.path = data.path;
-    if (data.host) transport.headers = { Host: data.host };
+    if (data.net === "grpc") {
+      if (data.path) transport.service_name = data.path;
+    } else {
+      if (data.path) transport.path = data.path;
+      if (data.host) transport.headers = { Host: data.host };
+    }
   }
   return transport;
 }
@@ -209,6 +213,7 @@ createApp({
       outputMode: "full",
       singboxDnsMode: "standard",
       networkMode: "tproxy",
+      ipv6: false,
       isOutputYaml: false,
       templateName: "default",
       templateList: new Array("default"),
@@ -532,14 +537,25 @@ createApp({
           return null;
         const params = new URLSearchParams(url.search);
         const transport = createTransportFromParams(params);
-        const tls = {
-          enabled: true,
-          server_name: params.get("sni") || url.hostname,
-          insecure: false,
-          alpn: ["http/1.1"],
-          record_fragment: false,
-          utls: { enabled: true, fingerprint: "chrome" },
-        };
+        const sec = (params.get("security") || "tls").toLowerCase();
+        const isInsecure = params.get("allowInsecure") === "1" || params.get("insecure") === "1";
+        let tls = { enabled: false };
+        if (sec !== "none") {
+          const rawAlpn = params.get("alpn");
+          const alpnList = rawAlpn
+            ? rawAlpn.split(",")
+            : transport.type === "grpc"
+              ? ["h2"]
+              : ["http/1.1"];
+          tls = {
+            enabled: true,
+            server_name: params.get("sni") || params.get("peer") || url.hostname,
+            insecure: isInsecure,
+            alpn: alpnList,
+            record_fragment: false,
+            utls: { enabled: true, fingerprint: params.get("fp") || "chrome" },
+          };
+        }
         const out = {
           type: "trojan",
           tag: generateTag("Trojan", enableCustomTag, customTagName),
@@ -559,8 +575,7 @@ createApp({
         const url = new URL(input);
         if (
           !["hysteria2:", "hy2:"].includes(url.protocol.toLowerCase()) ||
-          !url.hostname ||
-          !url.port
+          !url.hostname
         )
           return null;
         const params = new URLSearchParams(url.search);
@@ -568,7 +583,7 @@ createApp({
           type: "hysteria2",
           tag: generateTag("Hysteria2", enableCustomTag, customTagName),
           server: url.hostname,
-          server_port: parseInt(url.port, 10),
+          server_port: parseInt(url.port || 443, 10),
           password:
             decodeURIComponent(url.username) || params.get("password") || "",
           tls: {
@@ -590,8 +605,21 @@ createApp({
     },
     convertShadowsocks(input, enableCustomTag, customTagName) {
       try {
-        const url = new URL(input);
-        if (url.protocol.toLowerCase() !== "ss:") return null;
+        let raw = input.trim();
+        if (!/^ss:\/\//i.test(raw)) return null;
+        const hashIdx = raw.indexOf("#");
+        const hashPart = hashIdx !== -1 ? raw.slice(hashIdx) : "";
+        let body = hashIdx !== -1 ? raw.slice(5, hashIdx) : raw.slice(5);
+        if (!body.includes("@")) {
+          const qIdx = body.indexOf("?");
+          const b64Part = qIdx !== -1 ? body.slice(0, qIdx) : body;
+          const qPart = qIdx !== -1 ? body.slice(qIdx) : "";
+          const decodedAll = safeAtob(b64Part);
+          if (decodedAll.includes("@")) {
+            raw = "ss://" + decodedAll + qPart + hashPart;
+          }
+        }
+        const url = new URL(raw);
         const server = url.hostname;
         const port = parseInt(url.port, 10);
         if (!server || !port || isNaN(port)) return null;
@@ -709,9 +737,13 @@ createApp({
         if (ob.tls && ob.tls.enabled) {
           yamlProxies.push("    tls: true");
           yamlProxies.push(
-            "    servername: " + (ob.tls.server_name || ob.server),
+            (ob.type === "hysteria2" ? "    sni: " : "    servername: ") +
+              (ob.tls.server_name || ob.server),
           );
           yamlProxies.push("    skip-cert-verify: true");
+          if (Array.isArray(ob.tls.alpn) && ob.tls.alpn.length > 0) {
+            yamlProxies.push("    alpn: " + JSON.stringify(ob.tls.alpn));
+          }
           if (ob.tls.utls && ob.tls.utls.fingerprint) {
             yamlProxies.push(
               "    client-fingerprint: " + ob.tls.utls.fingerprint,
@@ -758,22 +790,24 @@ createApp({
       const isFakeIp = this.singboxDnsMode === "fakeip";
       const dnsModeStr = isFakeIp ? "fake-ip" : "redir-host";
       const isTun = this.networkMode === "tun" || this.networkMode === "mixed";
-      const tunBlock = `\n\ntun:\n  enable: ${isTun ? "true" : "false"}\n  device: tun0\n  stack: gvisor\n  mtu: 1420\n  auto-route: false\n  auto-detect-interface: false\n  dns-hijack:\n    - any:53\n    - tcp://any:53`;
+      const ipv6Str = this.ipv6 ? "true" : "false";
+      const tunInet6 = this.ipv6 ? "\n  inet6-address:\n    - fdfe:dcba:9876::1/126" : "";
+      const tunBlock = `\n\ntun:\n  enable: ${isTun ? "true" : "false"}\n  device: tun0\n  stack: gvisor\n  inet4-address:\n    - 172.19.0.1/30${tunInet6}\n  mtu: 1420\n  auto-route: false\n  auto-detect-interface: false\n  dns-hijack:\n    - any:53\n    - tcp://any:53`;
       const fakeIpCfg = isFakeIp
         ? '\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - "*.lan"\n    - "+.pool.ntp.org"'
         : "";
       const pingUrl = ["http", "://www.gstatic", ".com/generate_204"].join("");
 
-      const baseHeader = `bind-address: "*"\nmixed-port: 7890\ntproxy-port: 9898\nredir-port: 9797\nallow-lan: true\nmode: rule\nlog-level: warning\nipv6: false\nunified-delay: true\ntcp-concurrent: true\ngeodata-loader: memconservative\nauto-detect-interface: true\nrouting-mark: 666\nexternal-controller: 0.0.0.0:9090\nexternal-ui: ui`;
+      const baseHeader = `bind-address: "*"\nmixed-port: 7890\ntproxy-port: 9898\nredir-port: 9797\nallow-lan: true\nmode: rule\nlog-level: warning\nipv6: ${ipv6Str}\nunified-delay: true\ntcp-concurrent: true\ngeodata-loader: memconservative\nauto-detect-interface: true\nrouting-mark: 666\nexternal-controller: 0.0.0.0:9090\nexternal-ui: ui`;
 
       if (this.outputMode === "multidns") {
-        return `${baseHeader}\n\nhosts:\n  cloudflare-dns.com:\n    - 1.1.1.1\n    - 1.0.0.1\n  dns.google:\n    - 8.8.8.8\n    - 8.8.4.4\n  dns.adguard-dns.com:\n    - 94.140.14.14\n    - 94.140.15.15\n  dns11.quad9.net:\n    - 9.9.9.11\n    - 149.112.112.11\n\nsniffer:\n  enable: true\n  force-dns-mapping: true\n  parse-pure-ip: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports: [80, 8080-8880]\n    TLS:\n      ports: [443, 5228, 8443]\n\ndns:\n  enable: true\n  listen: 0.0.0.0:1053\n  ipv6: false\n  enhanced-mode: ${dnsModeStr}${fakeIpCfg}\n  respect-rules: true\n  default-nameserver:\n    - 1.1.1.1\n    - 8.8.8.8\n  proxy-server-nameserver:\n    - tls://1.1.1.1\n    - tls://8.8.8.8\n  direct-nameserver:\n    - "https://1.1.1.1/dns-query"\n    - "https://8.8.8.8/dns-query"\n  nameserver-policy:\n    "rule-set:ads": rcode://success\n    "rule-set:google":\n      - "https://dns.google/dns-query#Google"\n    "rule-set:games":\n      - "https://dns11.quad9.net/dns-query#Games"\n    "+.id,+.co.id,+.go.id,+.ac.id":\n      - "https://1.1.1.1/dns-query"\n      - "https://8.8.8.8/dns-query"\n  nameserver:\n    - "https://cloudflare-dns.com/dns-query#Proxy"\n    - "https://dns.adguard-dns.com/dns-query#Proxy"${tunBlock}\n\n${proxiesBlock}\n\nproxy-groups:\n  - name: "Proxy"\n    type: select\n    proxies:\n      - "AUTO"\n${mhTags}\n      - DIRECT\n  - name: "Region"\n    type: select\n    proxies:\n      - "Proxy"\n${mhTags}\n      - DIRECT\n  - name: "Google"\n    type: select\n    proxies:\n      - "Proxy"\n${mhTags}\n      - DIRECT\n  - name: "Games"\n    type: select\n    proxies:\n      - DIRECT\n      - "Proxy"\n${mhTags}\n  - name: "AUTO"\n    type: url-test\n    url: ${pingUrl}\n    interval: 300\n    tolerance: 50\n    lazy: false\n    proxies:\n${mhTags}\n\nrule-providers:\n  ads:\n    type: file\n    behavior: domain\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geosite-category-ads-all.mrs
+        return `${baseHeader}\n\nhosts:\n  cloudflare-dns.com:\n    - 1.1.1.1\n    - 1.0.0.1\n  dns.google:\n    - 8.8.8.8\n    - 8.8.4.4\n  dns.adguard-dns.com:\n    - 94.140.14.14\n    - 94.140.15.15\n  dns11.quad9.net:\n    - 9.9.9.11\n    - 149.112.112.11\n\nsniffer:\n  enable: true\n  force-dns-mapping: true\n  parse-pure-ip: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports: [80, 8080-8880]\n    TLS:\n      ports: [443, 5228, 8443]\n\ndns:\n  enable: true\n  listen: 0.0.0.0:1053\n  ipv6: ${ipv6Str}\n  enhanced-mode: ${dnsModeStr}${fakeIpCfg}\n  respect-rules: true\n  default-nameserver:\n    - 1.1.1.1\n    - 8.8.8.8\n  proxy-server-nameserver:\n    - tls://1.1.1.1\n    - tls://8.8.8.8\n  direct-nameserver:\n    - "https://1.1.1.1/dns-query"\n    - "https://8.8.8.8/dns-query"\n  nameserver-policy:\n    "rule-set:ads": rcode://success\n    "rule-set:google":\n      - "https://dns.google/dns-query#Google"\n    "rule-set:games":\n      - "https://dns11.quad9.net/dns-query#Games"\n    "+.id,+.co.id,+.go.id,+.ac.id":\n      - "https://1.1.1.1/dns-query"\n      - "https://8.8.8.8/dns-query"\n  nameserver:\n    - "https://cloudflare-dns.com/dns-query#Proxy"\n    - "https://dns.adguard-dns.com/dns-query#Proxy"${tunBlock}\n\n${proxiesBlock}\n\nproxy-groups:\n  - name: "Proxy"\n    type: select\n    proxies:\n      - "AUTO"\n${mhTags}\n      - DIRECT\n  - name: "Region"\n    type: select\n    proxies:\n      - "Proxy"\n${mhTags}\n      - DIRECT\n  - name: "Google"\n    type: select\n    proxies:\n      - "Proxy"\n${mhTags}\n      - DIRECT\n  - name: "Games"\n    type: select\n    proxies:\n      - DIRECT\n      - "Proxy"\n${mhTags}\n  - name: "AUTO"\n    type: url-test\n    url: ${pingUrl}\n    interval: 300\n    tolerance: 50\n    lazy: false\n    proxies:\n${mhTags}\n\nrule-providers:\n  ads:\n    type: file\n    behavior: domain\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geosite-category-ads-all.mrs
   ads-regex:
     type: file
     behavior: classical
     format: yaml
     path: /etc/xbox/mihomo/rule_providers/geosite-ads-regex.yaml\n  google:\n    type: file\n    behavior: domain\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geosite-google.mrs\n  games:\n    type: file\n    behavior: domain\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geosite-category-games.mrs\n  indo:\n    type: file\n    behavior: domain\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geosite-rule-indo.mrs\n  geoip-id:\n    type: file\n    behavior: ipcidr\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geoip-id.mrs\n\nrules:\n  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT\n  - RULE-SET,ads,REJECT
-  - RULE-SET,ads-regex,REJECT\n  - RULE-SET,google,Google\n  - RULE-SET,games,Games\n  - RULE-SET,indo,DIRECT\n  - DOMAIN-SUFFIX,id,Region\n  - RULE-SET,geoip-id,Region,no-resolve\n  - MATCH,Proxy\n`;
+  - RULE-SET,ads-regex,REJECT\n  - RULE-SET,google,Google\n  - RULE-SET,games,Games\n  - RULE-SET,indo,DIRECT\n  - DOMAIN-SUFFIX,id,DIRECT\n  - RULE-SET,geoip-id,DIRECT,no-resolve\n  - MATCH,Proxy\n`;
       }
 
       const rulesProv =
@@ -792,10 +826,10 @@ createApp({
       const rulesList =
         this.outputMode === "rules"
           ? `rules:\n  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT\n  - RULE-SET,ads,REJECT
-  - RULE-SET,ads-regex,REJECT\n  - DOMAIN-SUFFIX,id,Region\n  - RULE-SET,geoip-id,Region,no-resolve\n  - MATCH,PROXY\n`
+  - RULE-SET,ads-regex,REJECT\n  - DOMAIN-SUFFIX,id,DIRECT\n  - RULE-SET,geoip-id,DIRECT,no-resolve\n  - MATCH,PROXY\n`
           : `rules:\n  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT\n  - MATCH,PROXY\n`;
 
-      return `${baseHeader}\n\ndns:\n  enable: true\n  listen: 0.0.0.0:1053\n  ipv6: false\n  enhanced-mode: ${dnsModeStr}${fakeIpCfg}\n  respect-rules: true\n  default-nameserver:\n    - 1.1.1.1\n    - 8.8.8.8\n  proxy-server-nameserver:\n    - tls://1.1.1.1\n    - tls://8.8.8.8\n  direct-nameserver:\n    - "https://1.1.1.1/dns-query"\n    - "https://8.8.8.8/dns-query"${dnsPolicy}\n  nameserver:\n    - "https://1.1.1.1/dns-query#PROXY"\n    - "https://8.8.8.8/dns-query#PROXY"${tunBlock}\n\n${proxiesBlock}\n\nproxy-groups:\n  - name: "PROXY"\n    type: select\n    proxies:\n      - "AUTO"\n${mhTags}\n  - name: "AUTO"\n    type: url-test\n    url: ${pingUrl}\n    interval: 300\n    tolerance: 50\n    lazy: false\n    proxies:\n${mhTags}\n${rulesProv}\n${rulesList}`;
+      return `${baseHeader}\n\ndns:\n  enable: true\n  listen: 0.0.0.0:1053\n  ipv6: ${ipv6Str}\n  enhanced-mode: ${dnsModeStr}${fakeIpCfg}\n  respect-rules: true\n  default-nameserver:\n    - 1.1.1.1\n    - 8.8.8.8\n  proxy-server-nameserver:\n    - tls://1.1.1.1\n    - tls://8.8.8.8\n  direct-nameserver:\n    - "https://1.1.1.1/dns-query"\n    - "https://8.8.8.8/dns-query"${dnsPolicy}\n  nameserver:\n    - "https://1.1.1.1/dns-query#PROXY"\n    - "https://8.8.8.8/dns-query#PROXY"${tunBlock}\n\n${proxiesBlock}\n\nproxy-groups:\n  - name: "PROXY"\n    type: select\n    proxies:\n      - "AUTO"\n${mhTags}\n  - name: "AUTO"\n    type: url-test\n    url: ${pingUrl}\n    interval: 300\n    tolerance: 50\n    lazy: false\n    proxies:\n${mhTags}\n${rulesProv}\n${rulesList}`;
     },
     buildMultiDnsConfig(proxyOutbounds) {
       const enhancedProxies = proxyOutbounds.map((p) => {
@@ -1077,7 +1111,7 @@ const dnsRules = [
           inet4_range: "198.18.0.0/15",
           inet6_range: "fc00::/18",
         });
-        dnsRules.unshift({
+        dnsRules.push({
           query_type: ["A", "AAAA"],
           action: "route",
           server: "dns-fakeip",
@@ -1095,7 +1129,7 @@ const dnsRules = [
           servers: dnsServers,
           rules: dnsRules,
           final: "CloudFlare-dns",
-          strategy: "prefer_ipv4",
+          strategy: this.ipv6 ? "prefer_ipv4" : "ipv4_only",
         },
         inbounds: inbounds,
         outbounds: outbounds,
@@ -1298,7 +1332,7 @@ const dnsRules = [];
           {
             rule_set: ["geosite-id", "geoip-id"],
             action: "route",
-            outbound: "Region",
+            outbound: "direct",
           },
         );
       }
@@ -1308,7 +1342,7 @@ const dnsRules = [];
           servers: dnsServers,
           rules: dnsRules,
           final: "dns-remote",
-          strategy: "prefer_ipv4",
+          strategy: this.ipv6 ? "prefer_ipv4" : "ipv4_only",
         },
         inbounds: inbounds,
         outbounds: outbounds,
@@ -1498,6 +1532,7 @@ const dnsRules = [];
         });
         sb.dns.rules.unshift({
           query_type: ["A", "AAAA"],
+          action: "route",
           server: "dns-fakeip",
         });
         if (!sb.experimental) sb.experimental = {};
@@ -1731,145 +1766,12 @@ const dnsRules = [];
           this.singboxDnsMode =
             res.data.data.dns_mode === "fake-ip" ? "fakeip" : "standard";
         }
+        if (typeof res.data.data.ipv6 !== "undefined") {
+          this.ipv6 = !!res.data.data.ipv6;
+        } else if (res.data.data.tunnel && typeof res.data.data.tunnel.ipv6 !== "undefined") {
+          this.ipv6 = !!res.data.data.tunnel.ipv6;
+        }
       }
     });
   },
 }).mount("#app");
-
-// Auto-sync inbounds & port hasil Converter dengan network_mode aktif di setting.ini
-(function () {
-  async function applyModeToConverted(rawText, coreType) {
-    try {
-      const res = await fetch("api.php?action=get_system_config");
-      const payload = await res.json();
-      const data = (payload && payload.data) || {};
-      const nm = (data.network_mode || "tproxy").toLowerCase();
-      const rport = parseInt(data.redir_port || 9797, 10);
-      const tport = parseInt(data.tproxy_port || 9898, 10);
-      const dport = parseInt(data.mihomo_dns_port || 1053, 10);
-
-      if (coreType === "sing-box") {
-        const obj = JSON.parse(rawText);
-        if (Array.isArray(obj.outbounds)) {
-          obj.outbounds.forEach((o) => {
-            if (
-              [
-                "direct",
-                "vless",
-                "vmess",
-                "trojan",
-                "shadowsocks",
-                "hysteria2",
-              ].includes(o.type)
-            ) {
-              o.routing_mark = 666;
-            }
-          });
-        }
-
-        const mixedIn = {
-          type: "mixed",
-          tag: "mixed-in",
-          listen: "127.0.0.1",
-          listen_port: 7890,
-        };
-        const dnsIn = {
-          type: "direct",
-          tag: "dns-in",
-          listen: "::",
-          listen_port: dport,
-        };
-
-        if (nm === "tun") {
-          obj.inbounds = [
-            {
-              type: "tun",
-              tag: "tun-in",
-              interface_name: "tun0",
-              mtu: 1420,
-              stack: "gvisor",
-              address: ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-              mtu: 1420,
-              auto_route: false,
-              strict_route: false,
-            },
-            mixedIn,
-            dnsIn,
-          ];
-        } else if (nm === "mixed") {
-          obj.inbounds = [
-            {
-              type: "redirect",
-              tag: "redirect-in",
-              listen: "::",
-              listen_port: rport,
-            },
-            {
-              type: "tun",
-              tag: "tun-in",
-              interface_name: "tun0",
-              mtu: 1420,
-              stack: "gvisor",
-              address: ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-              auto_route: false,
-              strict_route: false,
-            },
-            mixedIn,
-            dnsIn,
-          ];
-        } else if (nm === "enhance") {
-          obj.inbounds = [
-            {
-              type: "redirect",
-              tag: "redirect-in",
-              listen: "::",
-              listen_port: rport,
-            },
-            {
-              type: "tproxy",
-              tag: "tproxy-in",
-              listen: "::",
-              listen_port: tport,
-              network: "udp",
-            },
-            mixedIn,
-            dnsIn,
-          ];
-        } else if (nm === "redirect") {
-          obj.inbounds = [
-            {
-              type: "redirect",
-              tag: "redirect-in",
-              listen: "::",
-              listen_port: rport,
-            },
-            mixedIn,
-            dnsIn,
-          ];
-        } else {
-          obj.inbounds = [
-            {
-              type: "tproxy",
-              tag: "tproxy-in",
-              listen: "::",
-              listen_port: tport,
-            },
-            mixedIn,
-            dnsIn,
-          ];
-        }
-        return JSON.stringify(obj, null, 2);
-      } else if (coreType === "mihomo") {
-        const tunEn = nm === "tun" || nm === "mixed" ? "true" : "false";
-        let yaml = rawText;
-        yaml = yaml.replace(
-          /(^tun:\s*\n(?:\s+.*\n)*?\s+enable:\s*)(?:true|false)/m,
-          "" + tunEn,
-        );
-        return yaml;
-      }
-    } catch (e) {}
-    return rawText;
-  }
-  window.applyModeToConverted = applyModeToConverted;
-})();

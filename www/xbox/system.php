@@ -26,7 +26,7 @@
                         <div class="row g-3 pt-1">
                             <!-- 1. CORE UPDATER -->
                             <div class="col-12 col-md-6">
-                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-light bg-opacity-50">
+                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-body-tertiary">
                                     <div>
                                         <div class="d-flex justify-content-between align-items-center mb-2">
                                             <h6 class="fw-semibold mb-0"><i class="fa fa-microchip text-success me-1"></i> Core Updater</h6>
@@ -57,7 +57,7 @@
 
                             <!-- 2. BYPASS PERANGKAT LAN -->
                             <div class="col-12 col-md-6">
-                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-light bg-opacity-50">
+                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-body-tertiary">
                                     <div>
                                         <h6 class="fw-semibold mb-2"><i class="fa fa-shield text-info me-1"></i> Bypass Perangkat LAN</h6>
                                         <p class="text-muted small mb-2">Daftar IP perangkat LAN (STB, CCTV, Konsol) langsung lewat ISP (1 IP per baris):</p>
@@ -71,7 +71,7 @@
 
                             <!-- 3. CHANGE PASSWORD -->
                             <div class="col-12 col-md-6">
-                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-light bg-opacity-50">
+                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-body-tertiary">
                                     <form @submit.prevent="changePassword" class="d-flex flex-column justify-content-between h-100">
                                         <div>
                                             <h6 class="fw-semibold mb-2"><i class="fa fa-key text-primary me-1"></i> Change Password</h6>
@@ -91,7 +91,7 @@
 
                             <!-- 4. BACKUP & RESTORE -->
                             <div class="col-12 col-md-6">
-                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-light bg-opacity-50">
+                                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between bg-body-tertiary">
                                     <div>
                                         <h6 class="fw-semibold mb-2"><i class="fa fa-archive text-warning me-1"></i> Backup &amp; Restore</h6>
                                         <p class="text-muted small mb-2">Cadangkan atau pulihkan profil, <code>setting.ini</code>, dan sandi web (<code>.tar.gz</code>):</p>
@@ -110,7 +110,7 @@
 
                             <!-- 5. HOTPLUG AUTO-RENEW -->
                             <div class="col-12">
-                                <div class="border rounded p-3 d-flex flex-wrap align-items-center justify-content-between gap-2 bg-light bg-opacity-50">
+                                <div class="border rounded p-3 d-flex flex-wrap align-items-center justify-content-between gap-2 bg-body-tertiary">
                                     <div>
                                         <h6 class="fw-semibold mb-1"><i class="fa fa-bolt text-success me-1"></i> Hotplug Auto-Renew (WAN/LAN) <span id="xbHotplugBadge" class="badge bg-secondary ms-1">-</span></h6>
                                         <p class="text-muted small mb-0">Otomatis menyegarkan firewall &amp; routing X-box saat modem/WAN terhubung ulang (tidak bentrok dengan Tunnel Panel).</p>
@@ -130,3 +130,5 @@
 </div>
 <?php include("javascript.php"); ?>
 <script src="js/system.js?v=<?php echo filemtime(__DIR__ . '/js/system.js'); ?>"></script>
+</body>
+</html>

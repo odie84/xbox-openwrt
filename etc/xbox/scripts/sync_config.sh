@@ -140,7 +140,7 @@ if ($dnsMode === "fake-ip") {
   "inet4_range" => "198.18.0.0/15",
   "inet6_range" => "fc00::/18"
   ];
-  array_unshift($dnsRules, ["query_type" => ["A", "AAAA"], "action" => "route", "server" => "dns-fakeip"]);
+  $dnsRules[] = ["query_type" => ["A", "AAAA"], "action" => "route", "server" => "dns-fakeip"];
 } else {
   $existingTags = array_values(array_filter(array_column($servers, "tag"), function($t) { return $t !== "hosts"; }));
   $remoteTag = "dns-remote";
@@ -186,7 +186,7 @@ if (file_exists($mhFile)) {
     $ipv6Str = $ipv6En ? "true" : "false";
 
     // Hapus kunci top-level duplikat
-    $yaml = preg_replace("/^(bind-address|mixed-port|tproxy-port|redir-port|routing-mark|geodata-loader|auto-detect-interface|find-process-mode|allow-lan|mode|log-level|ipv6|external-controller|external-ui):.*\n?/m", "", $yaml);
+    $yaml = preg_replace("/^[ \t]*(bind-address|mixed-port|tproxy-port|redir-port|routing-mark|geodata-loader|auto-detect-interface|find-process-mode|allow-lan|mode|log-level|ipv6|external-controller|external-ui)\s*:.*\r?\n?/m", "", $yaml);
 
     // Hapus blok tun: lama
     $yaml = preg_replace("/^tun:\s*\n(?:(?:[ \t]+.*|\s*)\n)*/m", "", $yaml);
@@ -207,29 +207,33 @@ if (file_exists($mhFile)) {
             . "external-ui: ui\n";
 
     // Selaraskan bagian dns: dengan aman
-    $yaml = preg_replace_callback("/(^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n)*)/m", function($m) use ($dnsPort, $dnsMode, $ipv6Str) {
+    $yaml = preg_replace_callback("/(^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n?)*)/m", function($m) use ($dnsPort, $dnsMode, $ipv6Str) {
         $dnsBlock = reset($m);
-        $dnsBlock = preg_replace("/^\s+listen:\s*.*/m", "  listen: 0.0.0.0:" . $dnsPort, $dnsBlock);
-        $dnsBlock = preg_replace("/^\s+enhanced-mode:\s*.*/m", "  enhanced-mode: " . $dnsMode, $dnsBlock);
-        if (preg_match("/^\s+ipv6:/m", $dnsBlock)) {
-            $dnsBlock = preg_replace("/^\s+ipv6:\s*.*/m", "  ipv6: " . $ipv6Str, $dnsBlock);
+        $dnsBlock = preg_replace("/^[ \t]+listen:\s*.*/m", "  listen: 0.0.0.0:" . $dnsPort, $dnsBlock);
+        $dnsBlock = preg_replace("/^[ \t]+enhanced-mode:\s*.*/m", "  enhanced-mode: " . $dnsMode, $dnsBlock);
+        if (preg_match("/^[ \t]+ipv6:/m", $dnsBlock)) {
+            $dnsBlock = preg_replace("/^[ \t]+ipv6:\s*.*/m", "  ipv6: " . $ipv6Str, $dnsBlock);
+        } else {
+            $dnsBlock = preg_replace("/(^dns:\s*\n)/m", "$1  ipv6: " . $ipv6Str . "\n", $dnsBlock, 1);
         }
         return $dnsBlock;
     }, $yaml);
 
+    $inet6Line = $ipv6En ? "  inet6-address:\n    - fdfe:dcba:9876::1/126\n" : "";
     $tunBlock = "\ntun:\n"
               . "  enable: " . $tunEn . "\n"
               . "  device: tun0\n"
               . "  stack: gvisor\n"
               . "  inet4-address:\n"
               . "    - 172.19.0.1/30\n"
+              . $inet6Line
               . "  auto-route: false\n"
               . "  strict-route: false\n";
 
     $yaml = preg_replace("/^\s*-\s*IP-CIDR,(?:10\.0\.0\.0\/8|172\.16\.0\.0\/12|192\.168\.0\.0\/16),DIRECT,no-resolve\r?\n/m", "", $yaml);
     $yaml = ltrim(rtrim($yaml));
     if (preg_match("/^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n)*/m", $yaml)) {
-        $yaml = preg_replace("/(^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n)*)/m", "$1" . ltrim($tunBlock) . "\n", $yaml, 1);
+        $yaml = preg_replace_callback("/(^dns:\s*\n(?:(?:[ \t]+.*|\s*)\n?)*)/m", function($m) use ($tunBlock) { return rtrim($m[1]) . "\n" . ltrim($tunBlock) . "\n"; }, $yaml, 1);
         $yaml = $header . "\n" . $yaml . "\n";
     } else {
         $yaml = $header . ltrim($tunBlock) . "\n\n" . $yaml . "\n";

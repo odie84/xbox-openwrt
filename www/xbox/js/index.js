@@ -28,7 +28,10 @@ createApp({
       connection: 0,
       log: "",
       isInitialLoad: true,
+      isSyncingMode: false,
       connectedTimer: null,
+      dashboardTimer: null,
+      ipTimer: null,
       connected: { timestamp: 0, days: 0, hours: 0, minutes: 0, seconds: 0 },
       wan_ip: "-",
       wan_country: "",
@@ -39,7 +42,11 @@ createApp({
       isPinging: false,
       total_data: { tx: 0, rx: 0 },
       dns_mode: "-",
-      sysSwitches: { disable_quic: true, ipv6: false, mihomo_dns_forward: true },
+      sysSwitches: {
+        disable_quic: true,
+        ipv6: false,
+        mihomo_dns_forward: true,
+      },
       quic_status: "-",
       ip_stack: "-",
       config: {
@@ -55,15 +62,6 @@ createApp({
             { value: 0, name: "sing-box" },
             { value: 1, name: "mihomo" },
           ],
-        },
-        system: {
-          tunnel: {
-            autostart: false,
-            disable_quic: true,
-            dns_resolver: false,
-            ping_loop: false,
-          },
-          system: { memory_cleaner: false },
         },
       },
     };
@@ -159,21 +157,27 @@ createApp({
   },
   watch: {
     "config.mode"(mode) {
-      this.getProfiles(mode).then(() => {
-        if (!this.isInitialLoad) {
-          this.applyConfig();
-        }
-      });
+      if (this.isInitialLoad) return;
+      this.isSyncingMode = true;
+      this.getProfiles(mode)
+        .then(() => this.applyConfig())
+        .then(() => {
+          const coreName = Number(mode) === 1 ? "Mihomo" : "Sing-Box";
+          this.showToast("Core: " + coreName, "info");
+        })
+        .finally(() => {
+          this.isSyncingMode = false;
+        });
     },
     "config.network_mode"(nm) {
-      if (nm && !this.isInitialLoad) {
+      if (nm && !this.isInitialLoad && !this.isSyncingMode) {
         this.applyConfig().then(() => {
           this.showToast("Network mode: " + nm.toUpperCase(), "info");
         });
       }
     },
     "config.dns_mode"(dm) {
-      if (dm && !this.isInitialLoad) {
+      if (dm && !this.isInitialLoad && !this.isSyncingMode) {
         this.applyConfig().then(() => {
           this.showToast(
             "DNS mode: " + (dm === "fake-ip" ? "Fake-IP" : "Redir-Host"),
@@ -186,6 +190,7 @@ createApp({
       if (
         prof &&
         !this.isInitialLoad &&
+        !this.isSyncingMode &&
         typeof prof === "string" &&
         prof !== "--- Empty ---"
       ) {
@@ -209,39 +214,42 @@ createApp({
       });
     },
     restartXbox() {
+      if (!this.config.profile || this.config.profile === "--- Empty ---") {
+        this.showToast("Pilih profil yang valid terlebih dahulu!", "error");
+        return;
+      }
       this.showToast("Merestart layanan...", "info");
-      this.applyConfig().then(() => {
-        axios.post("api.php", { action: "restart_xbox" });
-        setTimeout(() => {
-          this.getDashboardInfo();
+      this.applyConfig()
+        .then(() => axios.post("api.php", { action: "restart_xbox" }))
+        .then(() => {
           setTimeout(() => {
-            this.getWanIp();
-            this.checkPing();
-            this.showToast("Layanan berhasil direstart", "success");
-          }, 350);
-        }, 2500);
-      });
+            this.getDashboardInfo();
+            setTimeout(() => {
+              this.getWanIp();
+              this.checkPing();
+              this.showToast("Layanan berhasil direstart", "success");
+            }, 500);
+          }, 2500);
+        });
     },
     runXbox() {
       if (!this.status) {
+        if (!this.config.profile || this.config.profile === "--- Empty ---") {
+          this.showToast("Profil kosong, tidak dapat memulai layanan!", "error");
+          return;
+        }
         this.showToast("Memulai layanan...", "info");
-        this.applyConfig().then(() => {
-          axios
-            .post("api.php", {
-              action: "set_auto_start",
-              status: this.config.system.tunnel.autostart ? 1 : 0,
-            })
-            .then(() => {
-              axios.post("api.php", { action: "start_xbox" });
+        this.applyConfig()
+          .then(() => axios.post("api.php", { action: "start_xbox" }))
+          .then(() => {
+            setTimeout(() => {
+              this.getDashboardInfo();
               setTimeout(() => {
-                this.getDashboardInfo();
-                setTimeout(() => {
-                  this.getWanIp();
-                  this.checkPing();
-                }, 350);
-              }, 2500);
-            });
-        });
+                this.getWanIp();
+                this.checkPing();
+              }, 500);
+            }, 2500);
+          });
       } else {
         this.showToast("Menghentikan layanan...", "warning");
         axios.post("api.php", { action: "stop_xbox" }).then(() => {
@@ -271,9 +279,6 @@ createApp({
             this.config.profiles = ["--- Empty ---"];
             this.config.profile = "--- Empty ---";
           }
-          setTimeout(() => {
-            this.isInitialLoad = false;
-          }, 500);
         });
     },
     applyConfig() {
@@ -288,30 +293,46 @@ createApp({
       });
     },
     saveQuickSwitches() {
-      axios.post("api.php", {
-        action: "save_system_settings",
-        data: {
-          mode: this.config.mode,
-          network_mode: this.config.network_mode,
-          disable_quic: this.sysSwitches.disable_quic,
-          ipv6: this.sysSwitches.ipv6,
-          mihomo_dns_forward: this.sysSwitches.mihomo_dns_forward
-        }
-      }).then(() => {
-        this.showToast("Pengaturan jaringan disimpan", "success");
-        this.getDashboardInfo();
-      });
+      axios
+        .post("api.php", {
+          action: "save_system_settings",
+          data: {
+            mode: this.config.mode,
+            network_mode: this.config.network_mode,
+            disable_quic: this.sysSwitches.disable_quic,
+            ipv6: this.sysSwitches.ipv6,
+            mihomo_dns_forward: this.sysSwitches.mihomo_dns_forward,
+          },
+        })
+        .then(() => {
+          this.showToast("Pengaturan jaringan disimpan", "success");
+          this.getDashboardInfo();
+        });
     },
     getSystemConfig() {
       return axios
         .post("api.php", { action: "get_system_config" })
         .then((res) => {
-          const d = res.data && res.data.data ? res.data.data : null; if (d && d.tunnel) { this.sysSwitches.disable_quic = !!d.tunnel.disable_quic; this.sysSwitches.ipv6 = !!d.tunnel.ipv6; this.sysSwitches.mihomo_dns_forward = d.tunnel.mihomo_dns_forward !== false; } return d;
+          const d = res.data && res.data.data ? res.data.data : null;
+          if (d && d.tunnel) {
+            this.sysSwitches.disable_quic = !!d.tunnel.disable_quic;
+            this.sysSwitches.ipv6 = !!d.tunnel.ipv6;
+            this.sysSwitches.mihomo_dns_forward =
+              d.tunnel.mihomo_dns_forward !== false;
+          }
+          return d;
         });
     },
     getWanIp(retry = 0) {
       if (this.isCheckingIp) return;
       this.isCheckingIp = true;
+      const scheduleRetry = () => {
+        if (retry < 3) {
+          setTimeout(() => {
+            this.getWanIp(retry + 1);
+          }, 2000);
+        }
+      };
       axios
         .post("api.php", { action: "check_ip" }, { timeout: 6000 })
         .then((res) => {
@@ -326,14 +347,13 @@ createApp({
             this.wan_ip = d.ip;
             this.wan_country = d.country ? "(" + d.country + ")" : "";
             this.wan_isp = d.isp || "-";
-          } else if (retry < 3) {
-            setTimeout(() => {
-              this.getWanIp(retry + 1);
-            }, 2000);
+          } else {
+            scheduleRetry();
           }
         })
         .catch(() => {
           this.isCheckingIp = false;
+          scheduleRetry();
         });
     },
     getDashboardInfo() {
@@ -372,7 +392,8 @@ createApp({
           const el = this.$refs.log;
           if (
             el &&
-            (isFirstLog || el.scrollHeight - el.scrollTop - el.clientHeight < 60)
+            (isFirstLog ||
+              el.scrollHeight - el.scrollTop - el.clientHeight < 60)
           ) {
             el.scrollTop = el.scrollHeight;
           }
@@ -384,7 +405,7 @@ createApp({
       this.isPinging = true;
       this.pingError = false;
       axios
-        .get("api.php?action=ping_check")
+        .get("api.php?action=ping_check", { timeout: 6000 })
         .then((res) => {
           this.isPinging = false;
           if (res.data && res.data.data && res.data.data.ok) {
@@ -440,43 +461,59 @@ createApp({
     },
   },
   created() {
-    this.getSystemConfig().then((res) => {
-      if (!res || !res.tunnel) return;
-      const mode = Number(res.tunnel.mode) || 0;
-      this.config.system = Object.assign({}, this.config.system, res, {
-        system: res.system || { memory_cleaner: false },
+    this.getSystemConfig()
+      .then((res) => {
+        if (!res || !res.tunnel) return;
+        const mode = Number(res.tunnel.mode) || 0;
+        this.config.mode = mode;
+        if (res.network_mode) this.config.network_mode = res.network_mode;
+        if (res.dns_mode) this.config.dns_mode = res.dns_mode;
+        else if (res.tunnel && res.tunnel.network_mode)
+          this.config.network_mode = res.tunnel.network_mode;
+        const coreMap = {
+          0: "sing-box",
+          1: "mihomo",
+        };
+        const activeKey = coreMap[mode] || "sing-box";
+        if (res.tunnel.profile && res.tunnel.profile[activeKey]) {
+          this.config.profile = res.tunnel.profile[activeKey];
+        }
+        return this.getProfiles(mode);
+      })
+      .finally(() => {
+        this.$nextTick(() => {
+          this.isInitialLoad = false;
+        });
       });
-      this.config.mode = mode;
-      if (res.network_mode) this.config.network_mode = res.network_mode;
-      if (res.dns_mode) this.config.dns_mode = res.dns_mode;
-      else if (res.tunnel && res.tunnel.network_mode)
-        this.config.network_mode = res.tunnel.network_mode;
-      const coreMap = {
-        0: "sing-box",
-        1: "mihomo",
-      };
-      const activeKey = coreMap[mode] || "sing-box";
-      if (res.tunnel.profile && res.tunnel.profile[activeKey]) {
-        this.config.profile = res.tunnel.profile[activeKey];
-      }
-      this.getProfiles(mode);
-    });
+
     setTimeout(() => {
       this.getWanIp();
       this.checkPing();
     }, 350);
-    setInterval(() => {
-      this.getWanIp();
-      this.checkPing();
+
+    this.ipTimer = setInterval(() => {
+      if (!document.hidden) {
+        this.getWanIp();
+        this.checkPing();
+      }
     }, 60000);
+
     this.getDashboardInfo();
     this.connectedTimer = setInterval(() => {
       if (this.connection === 2 && parseFloat(this.connected.timestamp) > 0) {
         this.updateConnectedTime();
       }
     }, 1000);
-    setInterval(() => {
-      this.getDashboardInfo();
-    }, 1500);
+
+    this.dashboardTimer = setInterval(() => {
+      if (!document.hidden) {
+        this.getDashboardInfo();
+      }
+    }, 2500);
   },
+  beforeUnmount() {
+    if (this.connectedTimer) clearInterval(this.connectedTimer);
+    if (this.dashboardTimer) clearInterval(this.dashboardTimer);
+if (this.ipTimer) clearInterval(this.ipTimer);
+},
 }).mount("#app");

@@ -79,15 +79,20 @@ window.addEventListener('load', function() {
     if (!raw || !box) return null;
     const ed = ace.edit(boxId);
     window[winKey] = ed;
-    var curTheme = document.documentElement.getAttribute('data-bs-theme') || 'light';
-    ed.setTheme(curTheme === 'dark' ? 'ace/theme/nord_dark' : '');
+    const syncTheme = () => {
+      const t = document.documentElement.getAttribute('data-bs-theme') || 'light';
+      ed.setTheme(t === 'dark' ? 'ace/theme/nord_dark' : '');
+    };
+    syncTheme();
+    new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
     ed.setOptions(aceOpts);
     setupFolding(ed);
     let lock = false, prevVal = null, prevMode = '', prevRo = null;
     if (allowEdit) {
       ed.session.on('change', () => {
         if (!lock) {
-          raw.value = ed.getValue();
+          prevVal = ed.getValue();
+          raw.value = prevVal;
           raw.dispatchEvent(new Event('input'));
         }
       });

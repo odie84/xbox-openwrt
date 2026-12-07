@@ -19,7 +19,7 @@ _Log() {
   local type="$1"
   local message="$2"
   local timestamp level color
-  timestamp=$(date +"%I:%M:%S %p")
+  timestamp=$(date +"%H:%M:%S")
 
   case "$type" in
     info)  level="Info";    color="$GREEN"  ;;
@@ -142,7 +142,7 @@ setup_routing() {
       sysctl -w net.ipv4.ip_forward=1 >/dev/null
       sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null
       sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
-      sysctl -w net.ipv4.conf."${lan}".rp_filter=0 >/dev/null 2>&1 || true
+      sysctl -w net.ipv4.conf."${lan_bridge:-br-lan}".rp_filter=0 >/dev/null 2>&1 || true
       sysctl -w net.ipv4.conf.all.forwarding=1 >/dev/null
       
       if [ -n "${tun_device}" ] && [ ${is_tun_ready} -eq 1 ]; then
@@ -176,11 +176,11 @@ setup_routing() {
       sysctl -w net.ipv4.ip_forward=1 >/dev/null
       sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null
       sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
-      sysctl -w net.ipv4.conf."${lan}".rp_filter=0 >/dev/null 2>&1 || true
+      sysctl -w net.ipv4.conf."${lan_bridge:-br-lan}".rp_filter=0 >/dev/null 2>&1 || true
       sysctl -w net.ipv4.conf.lo.rp_filter=0 >/dev/null 2>&1 || true
       sysctl -w net.ipv4.conf.all.accept_local=1 >/dev/null
       sysctl -w net.ipv4.conf.default.accept_local=1 >/dev/null
-      sysctl -w net.ipv4.conf."${lan}".accept_local=1 >/dev/null 2>&1 || true
+      sysctl -w net.ipv4.conf."${lan_bridge:-br-lan}".accept_local=1 >/dev/null 2>&1 || true
       sysctl -w net.ipv4.conf.lo.accept_local=1 >/dev/null 2>&1 || true
 
       ;;
@@ -410,7 +410,7 @@ start_proxy() {
   Info "Timezone: ${startup_timezone:-WIB} | Date: ${startup_datetime}"
   Info "Mode: ${network_mode} | DNS: ${dns_mode}"
   Info "Module: ${sys_tempx}"
-  Info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  Info "━━━━━━━━━━━━━━━━━━━━━━"
 
   case "${bin_name}" in
     sing-box|mihomo)

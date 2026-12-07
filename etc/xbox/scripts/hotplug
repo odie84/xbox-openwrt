@@ -1,8 +1,8 @@
 #!/bin/sh
 
 xbox_hotplug_run() {
-  # Cek sakelar HOTPLUG_ENABLED di /etc/xbox/setting.ini (default: true)
-  HP_EN=$(grep -E '^[[:space:]]*HOTPLUG_ENABLED=' /etc/xbox/setting.ini 2>/dev/null | tail -n1 | cut -d'=' -f2- | tr -d '"'\'' ')
+  # Cek sakelar hotplug_enabled di /etc/xbox/setting.ini (default: true)
+  HP_EN=$(grep -iE '^[[:space:]]*hotplug_enabled=' /etc/xbox/setting.ini 2>/dev/null | tail -n1 | cut -d'=' -f2- | tr -d '"'\'' ')
   [ "$HP_EN" = "false" ] || [ "$HP_EN" = "0" ] && return 0
 
   # Jangan berjalan jika Tunnel Panel sedang aktif berjalan

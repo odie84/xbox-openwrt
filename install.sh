@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-VER="0.1.1-r2"
+VER="0.1.1-r3"
 GH="github.""com"
 URL="https://${GH}/odie84/xbox-openwrt/releases/download/xbox-${VER}/xbox-${VER}_aarch64.tar.gz"
 TMP_TAR="/tmp/xbox-${VER}_aarch64.tar.gz"

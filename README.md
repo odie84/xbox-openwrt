@@ -34,7 +34,7 @@
 Jalankan perintah berikut melalui terminal SSH router OpenWrt Anda:
 
 ```sh
-wget -O /tmp/install.sh https://githubusercontent.com && sh /tmp/install.sh
+wget -O /tmp/install.sh {$raw}/install.sh && sh /tmp/install.sh
 ```
 
 Setelah selesai, buka browser dan akses:
@@ -43,7 +43,7 @@ Setelah selesai, buka browser dan akses:
 
 ### 2. X-box Bento (`/www/xbox-bento/`) — *Versi Arsip*
 ```sh
-wget -O /tmp/install_bento.sh https://githubusercontent.com && sh /tmp/install_bento.sh
+wget -O /tmp/install_bento.sh {$raw}/install_bento.sh && sh /tmp/install_bento.sh
 ```
 
 ---
@@ -51,5 +51,5 @@ wget -O /tmp/install_bento.sh https://githubusercontent.com && sh /tmp/install_b
 ## Cara Menghapus (Uninstall)
 
 ```sh
-wget -O /tmp/uninstall.sh https://githubusercontent.com && sh /tmp/uninstall.sh
+wget -O /tmp/uninstall.sh {$raw}/uninstall.sh && sh /tmp/uninstall.sh
 ```

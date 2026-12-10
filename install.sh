@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-VER="0.1.1-r4"
+VER="0.1.1-r5"
 GH="github.""com"
 URL="https://${GH}/odie84/xbox-openwrt/releases/download/xbox-${VER}/xbox-${VER}_aarch64.tar.gz"
 TMP_TAR="/tmp/xbox-${VER}_aarch64.tar.gz"
@@ -15,6 +15,8 @@ elif command -v opkg >/dev/null 2>&1; then
   opkg update
   opkg install uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-curl curl ca-bundle nftables kmod-nft-tproxy kmod-nft-nat kmod-tun ip-full
 fi
+
+[ ! -e /usr/bin/php-cli ] && [ -x /usr/bin/php8-cli ] && ln -sf /usr/bin/php8-cli /usr/bin/php-cli
 
 if uci -q get uhttpd.main >/dev/null 2>&1; then
   if ! uci -q get uhttpd.main.interpreter | grep -q "php-cgi"; then
@@ -57,24 +59,18 @@ if [ -d "${TMP_BAK}" ]; then
 fi
 
 rm -rf "${TMP_TAR}" "${TMP_EXT}"
-mkdir -p /etc/hotplug.d/iface
+mkdir -p /etc/hotplug.d/iface /etc/xbox/run/state /etc/xbox/mihomo/rule_providers /etc/xbox/sing-box/rules
 ln -sf /etc/xbox/scripts/hotplug /etc/hotplug.d/iface/99-xbox
 chmod +x /etc/init.d/xbox /etc/xbox/scripts/* /etc/xbox/bin/* 2>/dev/null || true
 
-/etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
-/etc/init.d/xbox enable && /etc/init.d/xbox start
-
-LAN_IP=$(uci -q get network.lan.ipaddr 2>/dev/null | cut -d'/' -f1 || echo "192.168.1.1")
-echo "=== Instalasi Selesai! Buka http://${LAN_IP}/xbox/ ==="
-
-# Pastikan setting.ini & direktori rule-set tersedia agar layanan siap Start
-mkdir -p /etc/xbox/run/state /etc/xbox/mihomo/rule_providers /etc/xbox/sing-box/rules
 if [ ! -f /etc/xbox/setting.ini ]; then
   cat << 'INI' > /etc/xbox/setting.ini
 bin_list="sing-box mihomo"
-profile_sing-box="Multi_dns"
+profile_sing-box="default"
 profile_mihomo="default"
 bin_name="sing-box"
+watchdog_enabled="false"
+block_doh="true"
 
 bin_dir="/etc/xbox/bin"
 bin_path="${bin_dir}/${bin_name}"
@@ -95,7 +91,7 @@ box_user_group="root:root"
 auto_modify_config="true"
 quic="disable"
 mihomo_dns_forward="enable"
-mihomo_enhanced_mode="fake-ip"
+mihomo_enhanced_mode="redir-host"
 proxy_mode="core"
 ipv6="false"
 hotplug_enabled="true"
@@ -118,3 +114,10 @@ bypass_ips=""
 INI
   chmod 644 /etc/xbox/setting.ini
 fi
+
+/etc/init.d/cron enable >/dev/null 2>&1 && /etc/init.d/cron start >/dev/null 2>&1 || true
+/etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
+/etc/init.d/xbox enable && /etc/init.d/xbox start
+
+LAN_IP=$(uci -q get network.lan.ipaddr 2>/dev/null | cut -d'/' -f1 || echo "192.168.1.1")
+echo "=== Instalasi Selesai! Buka http://${LAN_IP}/xbox/ ==="

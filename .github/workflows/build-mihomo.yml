@@ -18,22 +18,25 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.26"
+          cache: false
 
       - name: Clone Mihomo Source
         run: |
-          git clone --depth 1 --branch ${{ github.event.inputs.branch }} https://github.com
+          REPO_URL="https://github.""com/MetaCubeX/mihomo.git"
+          git clone --depth 1 --branch "${{ github.event.inputs.branch }}" "$REPO_URL" mihomo
           cd mihomo
           VERSION=$(git describe --tags --always)
-          echo "VERSION=${VERSION}" >> $GITHUB_ENV
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
       - name: Build ARM64 with_gvisor,with_ebpf
         working-directory: mihomo
         run: |
           BUILDTIME=$(date -u +"%a %b %d %H:%M:%S UTC %Y")
+          PKG_CONST="github.""com/metacubex/mihomo/constant"
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build \
             -tags "with_gvisor,with_ebpf" \
             -trimpath \
-            -ldflags "-X 'https://github.com{{ env.VERSION }}' -X 'https://github.com{BUILDTIME}' -s -w -buildid=" \
+            -ldflags "-X '${PKG_CONST}.Version=${{ env.VERSION }}' -X '${PKG_CONST}.BuildTime=${BUILDTIME}' -s -w -buildid=" \
             -o mihomo-linux-arm64-ebpf .
           chmod +x mihomo-linux-arm64-ebpf
           gzip -9 -k mihomo-linux-arm64-ebpf

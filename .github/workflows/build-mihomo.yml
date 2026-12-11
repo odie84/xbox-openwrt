@@ -1,0 +1,47 @@
+name: Build Mihomo ARM64 (with_ebpf)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch atau Tag MetaCubeX/mihomo"
+        required: true
+        default: "Meta"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Clone Mihomo Source
+        run: |
+          git clone --depth 1 --branch ${{ github.event.inputs.branch }} https://github.com
+          cd mihomo
+          VERSION=$(git describe --tags --always)
+          echo "VERSION=${VERSION}" >> $GITHUB_ENV
+
+      - name: Build ARM64 with_gvisor,with_ebpf
+        working-directory: mihomo
+        run: |
+          BUILDTIME=$(date -u +"%a %b %d %H:%M:%S UTC %Y")
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build \
+            -tags "with_gvisor,with_ebpf" \
+            -trimpath \
+            -ldflags "-X 'https://github.com{{ env.VERSION }}' -X 'https://github.com{BUILDTIME}' -s -w -buildid=" \
+            -o mihomo-linux-arm64-ebpf .
+          chmod +x mihomo-linux-arm64-ebpf
+          gzip -9 -k mihomo-linux-arm64-ebpf
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mihomo-linux-arm64-ebpf
+          path: |
+            mihomo/mihomo-linux-arm64-ebpf
+            mihomo/mihomo-linux-arm64-ebpf.gz

@@ -1,0 +1,50 @@
+name: Build Sing-box ARM64 (with_ebpf)
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Repositori fork Sing-box eBPF"
+        required: true
+        default: "CHIZI-0618/sing-box"
+      branch:
+        description: "Branch atau Tag"
+        required: true
+        default: "dev-next"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+
+      - name: Clone Sing-box eBPF Fork
+        run: |
+          REPO_URL="https://github.""com/${{ github.event.inputs.repo }}.git"
+          git clone --depth 1 --branch "${{ github.event.inputs.branch }}" "$REPO_URL" sing-box-ebpf
+
+      - name: Build ARM64 with_ebpf
+        working-directory: sing-box-ebpf
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build \
+            -tags "with_ebpf,with_quic,with_utls,with_wireguard,with_acme,with_clash_api" \
+            -trimpath \
+            -ldflags "-s -w -buildid=" \
+            -o sing-box-ebpf-arm64 \
+            ./cmd/sing-box
+          chmod +x sing-box-ebpf-arm64
+          gzip -9 -k sing-box-ebpf-arm64
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sing-box-ebpf-arm64
+          path: |
+            sing-box-ebpf/sing-box-ebpf-arm64
+            sing-box-ebpf/sing-box-ebpf-arm64.gz

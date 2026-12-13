@@ -1168,7 +1168,8 @@ createApp({
         ? "\n  inet6-address:\n    - fdfe:dcba:9876::1/126"
         : "";
       const tunOnlyBlock = `\n\ntun:\n  enable: ${isTun ? "true" : "false"}\n  device: tun0\n  stack: gvisor\n  inet4-address:\n    - 172.19.0.1/30${tunInet6}\n  mtu: 1420\n  auto-route: ${isAutoRoute ? "true" : "false"}\n  auto-detect-interface: ${isAutoRoute ? "true" : "false"}\n  dns-hijack:\n    - any:53\n    - tcp://any:53`;
-      const tunAndSnifferBlock = `${tunOnlyBlock}\n\nsniffer:\n  enable: true\n  force-dns-mapping: true\n  parse-pure-ip: true\n  sniff:\n    HTTP:\n      ports: [80, 8080-8880]\n      override-destination: true\n    TLS:\n      ports: [443, 8443]\n    QUIC:\n      ports: [443, 8443]`;
+      const tunAndSnifferBlock = `${tunOnlyBlock}\n\nsniffer:\n  enable: true\n  force-dns-mapping: true\n  parse-pure-ip: true
+  override-destination: false\n  sniff:\n    HTTP:\n      ports: [80]\n      override-destination: true\n    TLS:\n      ports: [443, 8443]\n    QUIC:\n      ports: [443, 8443]`;
       const fakeIpCfg = isFakeIp
         ? '\n  fake-ip-range: 198.18.0.1/16\n  fake-ip6-range: fc00::/18\n  fake-ip-filter:\n    - "*.lan"\n    - "+.pool.ntp.org"'
         : "";
@@ -1201,7 +1202,7 @@ createApp({
           "  override-destination: false",
           "  sniff:",
           "    HTTP:",
-          "      ports: [80, 8080-8880]",
+          "      ports: [80]",
           "    TLS:",
           "      ports: [443, 5228, 8443]",
           "",

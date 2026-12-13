@@ -282,6 +282,16 @@ if (file_exists($mhFile)) {
     if ($quic === "disable") {
       $yaml = preg_replace("/^(rules:[ \t]*\r?\n)/m", "\${1}  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT\n", $yaml, 1);
     }
+    $yaml = preg_replace("/(^[ \t]*nameserver:\s*\n)(?:[ \t]*-[ \t]*[^\n]+\n)+/m", "\${1}    - \"https://" . "https://cloudflare-dns.com\"\n    - \"https://" . "dns.google/dns-query#PROXY\"\n", $yaml, 1);
+    $yaml = str_replace("ports: [80, 8080-8880]", "ports: [80]", $yaml);
+    $yaml = str_replace("override-destination: true", "override-destination: false", $yaml);
+    if (strpos($yaml, "rule-providers:") === false) {
+      $adsProv = "\nrule-providers:\n  ads:\n    type: file\n    behavior: domain\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geosite-category-ads-all.mrs\n\nrules:";
+      $yaml = preg_replace("/^rules:/m", $adsProv, $yaml, 1);
+    } elseif (!preg_match("/^\s{2}ads:/m", $yaml)) {
+      $adsEntry = "rule-providers:\n  ads:\n    type: file\n    behavior: domain\n    format: mrs\n    path: /etc/xbox/mihomo/rule_providers/geosite-category-ads-all.mrs\n";
+      $yaml = preg_replace("/^rule-providers:\s*\n/m", $adsEntry, $yaml, 1);
+    }
     file_put_contents($mhFile, $yaml, LOCK_EX);
 }
 '

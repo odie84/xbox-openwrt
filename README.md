@@ -30,18 +30,44 @@
 
 ## Cara Instalasi
 
-### 1. X-box Classic (`/www/xbox/`) — *Direkomendasikan*
+### 1. Otomatis via Skrip (Direkomendasikan — Dependensi Terpasang Otomatis)
 Jalankan perintah berikut melalui terminal SSH router OpenWrt Anda:
 
 ```sh
 wget -O /tmp/install.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh && sh /tmp/install.sh
 ```
 
-Setelah selesai, buka browser dan akses:
+### 2. Manual via Paket `.ipk` (OpenWrt 23.05 ke bawah) atau `.apk` (OpenWrt 24.10+)
+
+#### A. Pasang Paket Dependensi Wajib Terlebih Dahulu
+Sebelum memasang file `.ipk` atau `.apk` secara manual, pastikan paket pendukung berikut sudah terpasang di router:
+
+* **OpenWrt 23.05 / `opkg`:**
+  ```sh
+  opkg update && opkg install uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-curl curl ca-bundle nftables kmod-nft-tproxy kmod-nft-nat kmod-tun ip-full
+  ```
+* **OpenWrt 24.10+ / `apk`:**
+  ```sh
+  apk update && apk add uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-curl curl ca-bundle nftables kmod-nft-tproxy kmod-nft-nat kmod-tun ip-full
+  ```
+
+#### B. Pasang Paket X-box (`aarch64_generic`)
+Unduh file `.ipk` atau `.apk` dari halaman [GitHub Releases](https://github.com), lalu jalankan:
+
+* **Via `opkg` (`.ipk`) atau menu LuCI (`System -> Software -> Upload Package`):**
+  ```sh
+  opkg install /tmp/xbox_0.1.1-r5_aarch64_generic.ipk
+  ```
+* **Via `apk` (`.apk`):**
+  ```sh
+  apk add --allow-untrusted /tmp/xbox-0.1.1-r5_p5-r0.apk
+  ```
+
+Setelah instalasi selesai, buka browser dan akses:
 * **URL:** `http://<IP-Router>/xbox/` (default: `http://192.168.1`)
 * **Password Bawaan:** `admin`
 
-### 2. X-box Bento (`/www/xbox-bento/`) — *Versi Arsip*
+### 3. X-box Bento (`/www/xbox-bento/`) — *Versi Arsip*
 ```sh
 wget -O /tmp/install_bento.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install_bento.sh && sh /tmp/install_bento.sh
 ```
@@ -50,6 +76,12 @@ wget -O /tmp/install_bento.sh https://raw.githubusercontent.com/odie84/xbox-open
 
 ## Cara Menghapus (Uninstall)
 
-```sh
-wget -O /tmp/uninstall.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/uninstall.sh && sh /tmp/uninstall.sh
-```
+* **Jika diinstal via `install.sh`:**
+  ```sh
+  wget -O /tmp/uninstall.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/uninstall.sh && sh /tmp/uninstall.sh
+  ```
+* **Jika diinstal via paket `.ipk` / `.apk`:**
+  ```sh
+  opkg remove xbox   # untuk opkg
+  apk del xbox       # untuk apk
+  ```

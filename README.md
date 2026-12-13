@@ -34,7 +34,7 @@
 Jalankan perintah berikut melalui terminal SSH router OpenWrt Anda:
 
 ```sh
-wget -O /tmp/install.sh https://raw.https://githubusercontent.com && sh /tmp/install.sh
+wget -O /tmp/install.sh https://githubusercontent.com && sh /tmp/install.sh
 ```
 
 Setelah selesai, buka browser dan akses:

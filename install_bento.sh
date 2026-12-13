@@ -16,6 +16,8 @@ elif command -v opkg >/dev/null 2>&1; then
   opkg install uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-mod-session php8-mod-curl curl ca-bundle nftables kmod-nft-tproxy kmod-nft-nat kmod-tun ip-full
 fi
 
+[ ! -e /usr/bin/php-cli ] && [ -x /usr/bin/php8-cli ] && ln -sf /usr/bin/php8-cli /usr/bin/php-cli
+
 if uci -q get uhttpd.main >/dev/null 2>&1; then
   if ! uci -q get uhttpd.main.interpreter | grep -q "php-cgi"; then
     uci add_list uhttpd.main.interpreter=".php=/usr/bin/php-cgi"

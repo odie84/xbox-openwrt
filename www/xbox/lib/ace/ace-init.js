@@ -122,7 +122,7 @@ window.addEventListener('load', function() {
   };
 
   const edCfg = bindAce('raw-editor-config', 'ace-editor-config', 'aceConfigEd', true);
-  const edCnv = bindAce('raw-converter-output', 'ace-converter-output', 'aceConvEd', false);
+  const edCnv = bindAce('raw-converter-output', 'ace-converter-output', 'aceConvEd', true);
   window.formatAceConfig = () => { try { if (edCfg && edCfg.getValue().trim().startsWith('{')) edCfg.setValue(JSON.stringify(JSON.parse(edCfg.getValue()), null, 2), -1); } catch (e) {} };
   window.formatAceTarget = (t) => { try { const i = t === 'conv' ? edCnv : edCfg; if (i && i.getValue().trim().startsWith('{')) i.setValue(JSON.stringify(JSON.parse(i.getValue()), null, 2), -1); } catch (e) {} };
 });

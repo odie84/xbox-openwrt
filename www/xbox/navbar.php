@@ -22,11 +22,12 @@
         <li class="nav-item">
           <a class="nav-link <?php echo $cur_page === 'index.php' ? 'active fw-semibold' : ''; ?>" href="index.php"><i class="fa fa-home me-1"></i> Home</a>
         </li>
+        
         <li class="nav-item">
-          <a class="nav-link <?php echo $cur_page === 'config.php' ? 'active fw-semibold' : ''; ?>" href="config.php"><i class="fa fa-gear me-1"></i> Config</a>
+          <a class="nav-link <?php echo ($cur_page === 'converter.php' || $cur_page === 'config.php') ? 'active fw-semibold' : ''; ?>" href="converter.php"><i class="fa fa-sliders me-1"></i> Config</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?php echo $cur_page === 'converter.php' ? 'active fw-semibold' : ''; ?>" href="converter.php"><i class="fa fa-exchange me-1"></i> Converter</a>
+          <a class="nav-link <?php echo $cur_page === 'ruleset.php' ? 'active fw-semibold' : ''; ?>" href="ruleset.php"><i class="fa fa-random me-1"></i> Rule-Set</a>
         </li>
         <li class="nav-item">
           <a class="nav-link <?php echo $cur_page === 'yacd.php' ? 'active fw-semibold' : ''; ?>" href="yacd.php"><i class="fa fa-dashboard me-1"></i> Yacd</a>

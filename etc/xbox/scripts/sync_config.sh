@@ -19,6 +19,10 @@ $ipv6En = ($getVal("ipv6", "false") === "true");
 $listenAddr = $ipv6En ? "::" : "0.0.0.0";
 
 // 1. SINKRONISASI SING-BOX (/etc/xbox/sing-box/config.json)
+$wanIf = trim(shell_exec("ip -4 route show default 2>/dev/null | awk \"{print \\$5; exit}\"") ?: "");
+if ($wanIf === "" || $wanIf === "lo" || $wanIf === "tun0") {
+  $wanIf = "";
+}
 $sbFile = "/etc/xbox/sing-box/config.json";
 if (file_exists($sbFile)) {
   $sb = json_decode(file_get_contents($sbFile), true);
@@ -30,9 +34,8 @@ if (file_exists($sbFile)) {
     "interface_name" => "tun0",
     "address" => $tunAddrs,
     "mtu" => 1420,
-    "stack" => "gvisor",
-    "auto_route" => false,
-    "strict_route" => false
+    "auto_route" => ($net === "tun-auto"),
+    "strict_route" => ($net === "tun-auto")
     ];
   $dnsIn = [
   "type" => "direct",
@@ -43,6 +46,7 @@ if (file_exists($sbFile)) {
 
 switch ($net) {
   case "tun":
+  case "tun-auto":
     $sb["inbounds"] = [$tunIn, $dnsIn];
     break;
   case "mixed":
@@ -115,7 +119,7 @@ if (isset($sb["outbounds"]) && is_array($sb["outbounds"])) {
       if ($t !== "direct") {
         $ob["domain_resolver"] = $directDnsTag;
       }
-      if (in_array($t, ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic"], true)) {
+      if (in_array($t, ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls"], true)) {
         $ob["connect_timeout"] = "10s";
       }
     }
@@ -174,6 +178,40 @@ if ($dnsMode === "fake-ip") {
       unset($sb["experimental"]);
       $sb["experimental"] = $_exp;
     }
+    $quic = $getVal("quic", "disable");
+    if (isset($sb["route"]["rules"]) && is_array($sb["route"]["rules"])) {
+      $sb["route"]["rules"] = array_values(array_filter($sb["route"]["rules"], function ($r) {
+        return !(isset($r["protocol"]) && ($r["protocol"] === "quic" || (is_array($r["protocol"]) && in_array("quic", $r["protocol"], true))));
+      }));
+      if ($quic === "disable") {
+        $dnsIdx = -1;
+        foreach ($sb["route"]["rules"] as $idx => $r) {
+          if (isset($r["action"]) && $r["action"] === "hijack-dns") {
+            $dnsIdx = $idx;
+            break;
+          }
+        }
+        array_splice($sb["route"]["rules"], $dnsIdx + 1, 0, [["protocol" => "quic", "action" => "reject"]]);
+      }
+    }
+    $sb["log"]["level"] = "panic";
+    if ($wanIf !== "") {
+      $sb["route"]["auto_detect_interface"] = false;
+      $sb["route"]["default_interface"] = $wanIf;
+    } else {
+      $sb["route"]["auto_detect_interface"] = true;
+    }
+    if (isset($sb["outbounds"]) && is_array($sb["outbounds"])) {
+      foreach ($sb["outbounds"] as &$ob) {
+        if (in_array($ob["type"] ?? "", ["vless", "vmess", "trojan", "shadowsocks", "anytls"], true)) {
+          $ob["tcp_fast_open"] = false;
+          $ob["connect_timeout"] = "15s";
+          $ob["tcp_keep_alive"] = "30s";
+          $ob["tcp_keep_alive_interval"] = "15s";
+        }
+      }
+      unset($ob);
+    }
     file_put_contents($sbFile, json_encode($sb, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
   }
 }
@@ -182,7 +220,8 @@ if ($dnsMode === "fake-ip") {
 $mhFile = "/etc/xbox/mihomo/config.yaml";
 if (file_exists($mhFile)) {
     $yaml = file_get_contents($mhFile);
-    $tunEn = ($net === "tun" || $net === "mixed") ? "true" : "false";
+    $tunEn = ($net === "tun" || $net === "tun-auto" || $net === "mixed") ? "true" : "false";
+    $autoRouteStr = ($net === "tun-auto") ? "true" : "false";
     $ipv6Str = $ipv6En ? "true" : "false";
 
     // Hapus kunci top-level duplikat
@@ -227,8 +266,8 @@ if (file_exists($mhFile)) {
               . "  inet4-address:\n"
               . "    - 172.19.0.1/30\n"
               . $inet6Line
-              . "  auto-route: false\n"
-              . "  strict-route: false\n";
+              . "  auto-route: " . $autoRouteStr . "\n"
+              . "  strict-route: " . $autoRouteStr . "\n";
 
     $yaml = preg_replace("/^\s*-\s*IP-CIDR,(?:10\.0\.0\.0\/8|172\.16\.0\.0\/12|192\.168\.0\.0\/16),DIRECT,no-resolve\r?\n/m", "", $yaml);
     $yaml = ltrim(rtrim($yaml));
@@ -237,6 +276,11 @@ if (file_exists($mhFile)) {
         $yaml = $header . "\n" . $yaml . "\n";
     } else {
         $yaml = $header . ltrim($tunBlock) . "\n\n" . $yaml . "\n";
+    }
+    $quic = $getVal("quic", "disable");
+    $yaml = preg_replace("/^[ \t]*-[ \t]*AND,\(\(NETWORK,udp\),\(DST-PORT,443\)\),REJECT[ \t]*\r?\n/mi", "", $yaml);
+    if ($quic === "disable") {
+      $yaml = preg_replace("/^(rules:[ \t]*\r?\n)/m", "\${1}  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT\n", $yaml, 1);
     }
     file_put_contents($mhFile, $yaml, LOCK_EX);
 }

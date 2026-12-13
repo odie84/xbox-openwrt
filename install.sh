@@ -40,11 +40,12 @@ if [ -d /etc/xbox ]; then
   [ -d /etc/xbox/bin ] && cp -af /etc/xbox/bin "${TMP_BAK}/"
   [ -f /etc/xbox/setting.ini ] && cp -af /etc/xbox/setting.ini "${TMP_BAK}/"
   [ -f /etc/xbox/web_auth.json ] && cp -af /etc/xbox/web_auth.json "${TMP_BAK}/"
+  [ -f /etc/xbox/bypass_ips.txt ] && cp -af /etc/xbox/bypass_ips.txt "${TMP_BAK}/"
 fi
 
 rm -rf /www/xbox /www/xbox-bento /etc/xbox
 
-curl -fL "${URL}" -o "${TMP_TAR}" || wget -O "${TMP_TAR}" "${URL}"
+curl -fL --retry 3 --http1.1 "${URL}" -o "${TMP_TAR}" || wget -O "${TMP_TAR}" "${URL}"
 mkdir -p "${TMP_EXT}"
 tar -xzf "${TMP_TAR}" -C "${TMP_EXT}"
 cp -af "${TMP_EXT}/www/." /www/
@@ -52,16 +53,21 @@ cp -af "${TMP_EXT}/etc/." /etc/
 
 if [ -d "${TMP_BAK}" ]; then
   [ -d "${TMP_BAK}/profiles" ] && cp -af "${TMP_BAK}/profiles/." /etc/xbox/profiles/
-  [ -d "${TMP_BAK}/bin" ] && cp -af "${TMP_BAK}/bin/." /etc/xbox/bin/
+  if [ -d "${TMP_BAK}/bin" ]; then
+    for b in "${TMP_BAK}/bin/"*; do
+      [ -f "$b" ] && [ ! -f "/etc/xbox/bin/$(basename "$b")" ] && cp -af "$b" /etc/xbox/bin/
+    done
+  fi
   [ -f "${TMP_BAK}/setting.ini" ] && cp -af "${TMP_BAK}/setting.ini" /etc/xbox/setting.ini
   [ -f "${TMP_BAK}/web_auth.json" ] && cp -af "${TMP_BAK}/web_auth.json" /etc/xbox/web_auth.json
+  [ -f "${TMP_BAK}/bypass_ips.txt" ] && cp -af "${TMP_BAK}/bypass_ips.txt" /etc/xbox/bypass_ips.txt
   rm -rf "${TMP_BAK}"
 fi
 
 rm -rf "${TMP_TAR}" "${TMP_EXT}"
 mkdir -p /etc/hotplug.d/iface /etc/xbox/run/state /etc/xbox/mihomo/rule_providers /etc/xbox/sing-box/rules
-ln -sf /etc/xbox/scripts/hotplug /etc/hotplug.d/iface/99-xbox
-chmod +x /etc/init.d/xbox /etc/xbox/scripts/* /etc/xbox/bin/* 2>/dev/null || true
+[ ! -f /etc/hotplug.d/iface/99-xbox ] && ln -sf /etc/xbox/scripts/hotplug /etc/hotplug.d/iface/99-xbox
+chmod +x /etc/init.d/xbox /etc/xbox/scripts/* /etc/xbox/bin/* /etc/hotplug.d/iface/99-xbox 2>/dev/null || true
 
 if [ ! -f /etc/xbox/setting.ini ]; then
   cat << 'INI' > /etc/xbox/setting.ini

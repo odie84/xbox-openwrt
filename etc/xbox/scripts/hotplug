@@ -1,18 +1,15 @@
 #!/bin/sh
 
 xbox_hotplug_run() {
-  # Cek sakelar hotplug_enabled di /etc/xbox/setting.ini (default: true)
   HP_EN=$(grep -iE '^[[:space:]]*hotplug_enabled=' /etc/xbox/setting.ini 2>/dev/null | tail -n1 | cut -d'=' -f2- | tr -d '"'\'' ')
   [ "$HP_EN" = "false" ] || [ "$HP_EN" = "0" ] && return 0
 
-  # Jangan berjalan jika Tunnel Panel sedang aktif berjalan
   for pf in /etc/tunnel/run/*.pid; do
     if [ -f "$pf" ] && kill -0 "$(cat "$pf" 2>/dev/null)" 2>/dev/null; then
       return 0
     fi
   done
 
-  # Hanya berjalan jika X-box memang sedang aktif (ada PID berjalan) atau init.d enabled
   XB_ACTIVE=0
   for pf in /etc/xbox/run/*.pid; do
     if [ -f "$pf" ] && kill -0 "$(cat "$pf" 2>/dev/null)" 2>/dev/null; then
@@ -30,15 +27,23 @@ xbox_hotplug_run() {
   esac
 
   case "$INTERFACE" in
-    lan|wan|wan6|wwan|modem)
+    lan|wan*|wwan*|modem*|usb*|eth1)
       SERVICE_BIN="/etc/xbox/scripts/service"
       [ -x "$SERVICE_BIN" ] || return 0
+
+      STAMP_FILE="/tmp/xbox_hotplug.last"
+      NOW=$(date +%s)
+      LAST=$(cat "$STAMP_FILE" 2>/dev/null || echo 0)
+      [ $((NOW - LAST)) -lt 10 ] && return 0
+      echo "$NOW" > "$STAMP_FILE"
+
       (
         export PATH="/etc/xbox/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         sleep 3
-        logger -t XBOX-HOTPLUG "Interface $INTERFACE ($ACTION). Renewing xbox service..."
+        logger -t XBOX-HOTPLUG "Interface $INTERFACE ($ACTION). Syncing & renewing xbox service..."
+        [ -x /etc/xbox/scripts/sync_config.sh ] && /etc/xbox/scripts/sync_config.sh >/dev/null 2>&1
         flock -w 15 /var/run/xbox_hotplug.lock "$SERVICE_BIN" renew
-      ) &
+      ) </dev/null >/dev/null 2>&1 &
       ;;
   esac
   return 0

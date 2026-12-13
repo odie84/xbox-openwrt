@@ -5,7 +5,7 @@ export GOGC=50
 
 scripts_dir="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "$IPKG_INSTROOT/etc/xbox/setting.ini" ]; then
-  . "$IPKG_INSTROOT/etc/xbox/setting.ini"
+  eval "$(sed -n "s/^[[:space:]]*\([a-zA-Z_][a-zA-Z0-9_]*\)[[:space:]]*=[[:space:]]*\(.*\)/\1=\2/p" "$IPKG_INSTROOT/etc/xbox/setting.ini")"
 fi
 
 RED='\033[0;31m'
@@ -49,7 +49,7 @@ case "${bin_name}" in
     fake_ip_range=$(awk '!/^ *#/ && /fake-ip-range:/ { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END { if (!found) print "198.18.0.1/16" }' "${mihomo_config}" 2>/dev/null)
     mihomo_dns_port=${mihomo_dns_port:-1053}
     case "${network_mode}" in
-      mixed|tun)
+      mixed|tun|tun-auto)
         tun_device=$(awk '!/^ *#/ && /^[[:space:]]*device:/ { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "tun0" }' "${mihomo_config}" 2>/dev/null)
         [ -z "${tun_device}" ] && tun_device="tun0"
         ;;
@@ -58,7 +58,7 @@ case "${bin_name}" in
   sing-box)
     sb_target="${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}"
     case "${network_mode}" in
-      mixed|tun)
+      mixed|tun|tun-auto)
         tun_device=$(grep -oE '"interface_name"[[:space:]]*:[[:space:]]*"[^"]+"' "${sb_target}" 2>/dev/null | awk -F'"' '{print $4}' | head -n 1)
         [ -z "${tun_device}" ] && tun_device="tun0"
         ;;
@@ -76,8 +76,6 @@ cleanup_routing() {
   local mark="${proxy_fwmark:-${fwmark:-0x1000000}}"
   local tbl="${proxy_route_table:-2024}"
 
-  #Info "Cleaning up routing rules..."
-
   while ip -4 rule del fwmark "${mark}" table "${tbl}" 2>/dev/null; do :; done
   ip -4 route flush table "${tbl}" 2>/dev/null || true
   ip -4 route flush cache 2>/dev/null || true
@@ -90,9 +88,6 @@ cleanup_routing() {
   sysctl -w net.ipv4.conf.all.rp_filter=1 >/dev/null 2>&1 || true
   sysctl -w net.ipv4.conf.all.accept_local=0 >/dev/null 2>&1 || true
   sysctl -w net.ipv4.conf.default.accept_local=0 >/dev/null 2>&1 || true
-
-  #Debug "Cleaned up fwmark ${mark} and table ${tbl}"
-  #Info "Cleaning up routing rules completed."
 }
 
 setup_routing() {
@@ -100,7 +95,7 @@ setup_routing() {
   local is_tun_ready=0
 
   case "${network_mode}" in
-    mixed|tun)
+    mixed|tun|tun-auto)
       if [ -n "${tun_device}" ]; then
           while [ "${attempts}" -gt 0 ]; do
             if ip link show "${tun_device}" >/dev/null 2>&1; then
@@ -117,6 +112,17 @@ setup_routing() {
           else
               Warn "TUN device (${tun_device}) not detected within 5 seconds; proceeding anyway."
           fi
+      fi
+
+      if [ "${network_mode}" = "tun-auto" ]; then
+        cleanup_routing >/dev/null 2>&1 || true
+        sysctl -w net.ipv4.ip_forward=1 >/dev/null
+        sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null
+        sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
+        sysctl -w net.ipv4.conf."${lan_bridge:-br-lan}".rp_filter=0 >/dev/null 2>&1 || true
+        sysctl -w net.ipv4.conf.all.forwarding=1 >/dev/null
+        [ -n "${tun_device}" ] && [ ${is_tun_ready} -eq 1 ] && sysctl -w net.ipv4.conf."${tun_device}".rp_filter=0 >/dev/null 2>&1 || true
+        return 0
       fi
 
       while ip -4 rule del fwmark "${proxy_fwmark}" table "${proxy_route_table}" 2>/dev/null; do :; done
@@ -150,6 +156,17 @@ setup_routing() {
       fi
       ;;
     tproxy|enhance)
+      if [ "${network_mode}" = "tun-auto" ]; then
+        cleanup_routing >/dev/null 2>&1 || true
+        sysctl -w net.ipv4.ip_forward=1 >/dev/null
+        sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null
+        sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
+        sysctl -w net.ipv4.conf."${lan_bridge:-br-lan}".rp_filter=0 >/dev/null 2>&1 || true
+        sysctl -w net.ipv4.conf.all.forwarding=1 >/dev/null
+        [ -n "${tun_device}" ] && [ ${is_tun_ready} -eq 1 ] && sysctl -w net.ipv4.conf."${tun_device}".rp_filter=0 >/dev/null 2>&1 || true
+        return 0
+      fi
+
       while ip -4 rule del fwmark "${proxy_fwmark}" table "${proxy_route_table}" 2>/dev/null; do :; done
       ip -4 route flush table "${proxy_route_table}" 2>/dev/null
 
@@ -311,10 +328,11 @@ run_bin() {
         nohup "${bin_path}" run -D "${box_dir}/${bin_name}" -c "${sing_config}" > "${bin_log}" 2>&1 &
         PID=$!
         printf '%s' "${PID}" > "${box_pid}"
-        sleep 1
+        sleep 0.2
       else
         Error "$(cat "${bin_log}" 2>/dev/null)"
         Error "Configuration failed. Please check ${bin_log}."
+        set_description error "Configuration failed"
         exit 1
       fi
       ;;
@@ -323,10 +341,11 @@ run_bin() {
         nohup "${bin_path}" -d "${box_dir}/${bin_name}" -f "${mihomo_config}" > "${bin_log}" 2>&1 &
         PID=$!
         printf '%s' "${PID}" > "${box_pid}"
-        sleep 1
+        sleep 0.2
       else
         Error "$(cat "${bin_log}" 2>/dev/null)"
         Error "Configuration failed. Please check ${bin_log}."
+        set_description error "Configuration failed"
         exit 1
       fi
       ;;
@@ -350,6 +369,7 @@ bin_alive() {
     done
     cleanup_nftables >/dev/null 2>&1 || true
     [ -f "${box_pid}" ] && rm -f "${box_pid}"
+    set_description error "${bin_name} service stopped unexpectedly"
     exit 1
   else
     return 0
@@ -427,12 +447,8 @@ start_proxy() {
   check_logs
   run_bin
 
-  local count=0
-  while [ "${count}" -le 1 ]; do
-    sleep 1
-    bin_alive || break
-    count=$((count + 1))
-  done
+  sleep 0.2
+  bin_alive
 
   date +%s > "${run_state}/connected.time"
   return 0
@@ -463,10 +479,10 @@ stop_proxy() {
     done
   fi
 
-  rm -f "${pid_file}" "${run_dir}/connected.time" "${state_dir}/connected.time" "${run_dir}"/*.old.log 2>/dev/null || true
+  rm -f "${run_dir}"/*.pid "${pid_file}" "${run_dir}/connected.time" "${state_dir}/connected.time" "${run_dir}"/*.old.log 2>/dev/null || true
   ip link del tun0 2>/dev/null || true
   if uci -q get network.xbox >/dev/null 2>&1; then
-    (sleep 1; ifdown xbox >/dev/null 2>&1; ifup xbox >/dev/null 2>&1) &
+    (sleep 0.2; ifdown xbox >/dev/null 2>&1; ifup xbox >/dev/null 2>&1) &
   fi
 
   Warn "${bin_name} is closed and the service has been stopped."
@@ -490,7 +506,7 @@ force_stop() {
 
   if ! pidof "${bin_name}" >/dev/null 2>&1; then
     Warn "All done—now I can rest easy."
-    rm -f "${pid_file}" "${run_dir}/connected.time" "${state_dir}/connected.time" "${run_dir}"/*.old.log 2>/dev/null || true
+    rm -f "${run_dir}"/*.pid "${pid_file}" "${run_dir}/connected.time" "${state_dir}/connected.time" "${run_dir}"/*.old.log 2>/dev/null || true
   fi
 }
 
@@ -508,7 +524,7 @@ box_etc() {
   esac
 
   case "${network_mode}" in
-    mixed|tun)
+    mixed|tun|tun-auto)
       if [ -z "${stack}" ]; then
         stack=$(tun_effective_stack 2>/dev/null)
         if [ -z "${stack}" ] && [ -f "${sing_config}" ]; then
@@ -575,7 +591,7 @@ cleanup_nftables() {
   rm -f "${tmp_nft:-/tmp/xbox_atomic.nft}" /tmp/xbox_atomic.nft 2>/dev/null || true
 }
 
-if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "${network_mode}" = "tproxy" ] || [ "${network_mode}" = "tun" ] || [ "${network_mode}" = "enhance" ]; then
+if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "${network_mode}" = "tproxy" ] || [ "${network_mode}" = "tun" ] || [ "${network_mode}" = "tun-auto" ] || [ "${network_mode}" = "enhance" ]; then
   case "$1" in
     enable|renew)
       if [ "$1" = "renew" ] && pidof "${bin_name}" >/dev/null 2>&1; then
@@ -621,8 +637,8 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
           Info "Creating nftables transparent proxy rules."
           apply_nftables_atomic
           ;;
-        tun)
-          Info "Using Tun: tcp + udp."
+        tun|tun-auto)
+          Info "Using ${network_mode}: tcp + udp."
           ensure_fw4_tun
           setup_routing || Error "tun device: (${tun_device:-tun0}) not found"
           if apply_nftables_atomic; then

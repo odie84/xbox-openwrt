@@ -30,6 +30,7 @@ createApp({
         disable_quic: true,
         ipv6: false,
         mihomo_dns_forward: true,
+        block_doh: false,
       },
       config: {
         mode: 0,
@@ -159,6 +160,7 @@ createApp({
             disable_quic: this.sys.disable_quic,
             ipv6: this.sys.ipv6,
             mihomo_dns_forward: this.sys.mihomo_dns_forward,
+            block_doh: this.sys.block_doh,
           },
         })
         .then((res) => {
@@ -283,6 +285,7 @@ createApp({
         this.sys.disable_quic = !!t.disable_quic;
         this.sys.ipv6 = !!t.ipv6;
         this.sys.mihomo_dns_forward = t.mihomo_dns_forward !== false;
+        this.sys.block_doh = !!t.block_doh;
         const coreMap = {
           0: "sing-box",
           1: "mihomo",

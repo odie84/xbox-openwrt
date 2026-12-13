@@ -1,1 +1,2 @@
-/etc/xbox/scripts/hotplug
+#!/bin/sh
+[ -x /etc/xbox/scripts/hotplug ] && /etc/xbox/scripts/hotplug

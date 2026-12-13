@@ -27,6 +27,7 @@ createApp({
       status: false,
       connection: 0,
       log: "",
+      coreLog: "",
       isInitialLoad: true,
       isSyncingMode: false,
       connectedTimer: null,
@@ -40,12 +41,14 @@ createApp({
       pingMs: null,
       pingError: false,
       isPinging: false,
+      isRestarting: false,
       total_data: { tx: 0, rx: 0 },
       dns_mode: "-",
       sysSwitches: {
         disable_quic: true,
         ipv6: false,
         mihomo_dns_forward: true,
+        block_doh: false,
       },
       quic_status: "-",
       ip_stack: "-",
@@ -110,49 +113,17 @@ createApp({
       if (this.pingMs < 350) return "text-warning";
       return "text-danger";
     },
+    activeCoreName() {
+      return Number(this.config.mode) === 1 ? "mihomo" : "sing-box";
+    },
+    formattedCoreLog() {
+      return this.formatLogLines(this.coreLog, "Belum ada log core...");
+    },
     sortedModes() {
       return this.config.temp.modes.slice();
     },
     formattedLog() {
-      if (!this.log)
-        return '<span class="log-ts">Belum ada log layanan...</span>';
-      const esc = (s) =>
-        s
-          .replace(/\x1b\[[0-9;]*m/g, "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
-
-      return this.log
-        .split(/\r?\n/)
-        .map((line) => {
-          const clean = esc(line);
-          const m = clean.match(
-            /^(\[[^\]]+\])\s*(Info:|Debug:|Warn(?:ing)?:|Error:|Fatal:|Panic:)\s*(.*)$/i,
-          );
-          if (m) {
-            const ts = m[1];
-            const lvl = m[2];
-            const msg = m[3];
-            let cls = "log-info";
-            if (/^debug:/i.test(lvl)) cls = "log-debug";
-            else if (/^warn/i.test(lvl)) cls = "log-warn";
-            else if (/^(error|fatal|panic):/i.test(lvl)) cls = "log-err";
-            return (
-              '<span class="log-ts">' +
-              ts +
-              '</span> <span class="' +
-              cls +
-              '">' +
-              lvl +
-              '</span> <span class="log-msg">' +
-              msg +
-              "</span>"
-            );
-          }
-          return '<span class="log-msg">' + clean + "</span>";
-        })
-        .join("\n");
+      return this.formatLogLines(this.log, "Belum ada log layanan...");
     },
   },
   watch: {
@@ -160,6 +131,7 @@ createApp({
       if (this.isInitialLoad) return;
       this.isSyncingMode = true;
       this.getProfiles(mode)
+        .then(() => this.getCoreLog())
         .then(() => this.applyConfig())
         .then(() => {
           const coreName = Number(mode) === 1 ? "Mihomo" : "Sing-Box";
@@ -214,28 +186,39 @@ createApp({
       });
     },
     restartXbox() {
+      if (this.isRestarting) return;
       if (!this.config.profile || this.config.profile === "--- Empty ---") {
         this.showToast("Pilih profil yang valid terlebih dahulu!", "error");
         return;
       }
+      this.isRestarting = true;
       this.showToast("Merestart layanan...", "info");
       this.applyConfig()
         .then(() => axios.post("api.php", { action: "restart_xbox" }))
         .then(() => {
           setTimeout(() => {
             this.getDashboardInfo();
+            this.getCoreLog();
             setTimeout(() => {
               this.getWanIp();
               this.checkPing();
               this.showToast("Layanan berhasil direstart", "success");
+              this.isRestarting = false;
             }, 500);
           }, 2500);
+        })
+        .catch(() => {
+          this.isRestarting = false;
+          this.showToast("Gagal merestart layanan!", "error");
         });
     },
     runXbox() {
       if (!this.status) {
         if (!this.config.profile || this.config.profile === "--- Empty ---") {
-          this.showToast("Profil kosong, tidak dapat memulai layanan!", "error");
+          this.showToast(
+            "Profil kosong, tidak dapat memulai layanan!",
+            "error",
+          );
           return;
         }
         this.showToast("Memulai layanan...", "info");
@@ -244,6 +227,7 @@ createApp({
           .then(() => {
             setTimeout(() => {
               this.getDashboardInfo();
+              this.getCoreLog();
               setTimeout(() => {
                 this.getWanIp();
                 this.checkPing();
@@ -302,11 +286,13 @@ createApp({
             disable_quic: this.sysSwitches.disable_quic,
             ipv6: this.sysSwitches.ipv6,
             mihomo_dns_forward: this.sysSwitches.mihomo_dns_forward,
+            block_doh: this.sysSwitches.block_doh,
           },
         })
         .then(() => {
           this.showToast("Pengaturan jaringan disimpan", "success");
           this.getDashboardInfo();
+          this.getCoreLog();
         });
     },
     getSystemConfig() {
@@ -319,6 +305,7 @@ createApp({
             this.sysSwitches.ipv6 = !!d.tunnel.ipv6;
             this.sysSwitches.mihomo_dns_forward =
               d.tunnel.mihomo_dns_forward !== false;
+            this.sysSwitches.block_doh = !!d.tunnel.block_doh;
           }
           return d;
         });
@@ -421,6 +408,108 @@ createApp({
           this.pingError = true;
         });
     },
+    formatLogLines(rawText, emptyMsg) {
+      const str = Array.isArray(rawText)
+        ? rawText.join("\n")
+        : rawText
+          ? String(rawText)
+          : "";
+      if (!str.trim()) return '<span class="log-ts">' + emptyMsg + "</span>";
+      const esc = (s) =>
+        s
+          .replace(/\x1b\[[0-9;]*m/g, "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      return str
+        .split(/\r?\n/)
+        .map((line) => {
+          const clean = esc(line);
+          const m = clean.match(
+            /^(\[[^\]]+\]|\+0700\s+\S+|\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}\S*)\s*(INFO|DEBUG|WARN(?:ING)?|ERROR|FATAL|PANIC):?\s*(.*)$/i,
+          );
+          if (m) {
+            let cls = "log-info";
+            if (/^debug/i.test(m[2])) cls = "log-debug";
+            else if (/^warn/i.test(m[2])) cls = "log-warn";
+            else if (/^(error|fatal|panic)/i.test(m[2])) cls = "log-err";
+            return (
+              '<span class="log-ts">' +
+              m[1] +
+              '</span> <span class="' +
+              cls +
+              '">' +
+              m[2] +
+              '</span> <span class="log-msg">' +
+              m[3] +
+              "</span>"
+            );
+          }
+          return '<span class="log-msg">' + clean + "</span>";
+        })
+        .join("\n");
+    },
+    getCoreLog() {
+      axios
+        .get("log.php?ajax=1&file=" + encodeURIComponent(this.activeCoreName))
+        .then((res) => {
+          if (res.data && res.data.status === "OK") {
+            const isFirst = !this.coreLog;
+            this.coreLog = res.data.content || "";
+            this.$nextTick(() => {
+              const el = this.$refs.coreLog;
+              if (
+                el &&
+                (isFirst ||
+                  el.scrollHeight - el.scrollTop - el.clientHeight < 60)
+              ) {
+                el.scrollTop = el.scrollHeight;
+              }
+            });
+          }
+        })
+        .catch(() => {});
+    },
+    refreshCoreLog() {
+      this.getCoreLog();
+      this.$nextTick(() => {
+        const el = this.$refs.coreLog;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
+      this.showToast("Log " + this.activeCoreName + " diperbarui", "info");
+    },
+    clearCoreLog() {
+      axios
+        .post(
+          "log.php?ajax=1&file=" + encodeURIComponent(this.activeCoreName),
+          { action: "clear" },
+        )
+        .then(() => {
+          this.coreLog = "";
+          this.showToast(
+            "Log " + this.activeCoreName + " berhasil dibersihkan",
+            "success",
+          );
+        });
+    },
+    copyText(txt, label) {
+      if (!txt) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard
+          .writeText(txt)
+          .then(() => this.showToast(label + " disalin!", "info"));
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = txt;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        this.showToast(label + " disalin!", "info");
+      }
+    },
     clearLog() {
       axios.post("api.php", { action: "clear_log" }).then(() => {
         this.log = "";
@@ -499,6 +588,7 @@ createApp({
     }, 60000);
 
     this.getDashboardInfo();
+    this.getCoreLog();
     this.connectedTimer = setInterval(() => {
       if (this.connection === 2 && parseFloat(this.connected.timestamp) > 0) {
         this.updateConnectedTime();
@@ -508,12 +598,13 @@ createApp({
     this.dashboardTimer = setInterval(() => {
       if (!document.hidden) {
         this.getDashboardInfo();
+        this.getCoreLog();
       }
     }, 2500);
   },
   beforeUnmount() {
     if (this.connectedTimer) clearInterval(this.connectedTimer);
     if (this.dashboardTimer) clearInterval(this.dashboardTimer);
-if (this.ipTimer) clearInterval(this.ipTimer);
-},
+    if (this.ipTimer) clearInterval(this.ipTimer);
+  },
 }).mount("#app");

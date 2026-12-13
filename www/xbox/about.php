@@ -1,6 +1,14 @@
 <?php
 include('auth.php');
 check_session();
+
+$cur_ver = 'v0.1.1-r4';
+if (file_exists('/etc/xbox/version')) {
+  $v_raw = trim(file_get_contents('/etc/xbox/version'));
+  if ($v_raw !== '') {
+    $cur_ver = (stripos($v_raw, 'v') === 0) ? $v_raw : 'v' . $v_raw;
+  }
+}
 ?>
 <!doctype html>
 <html lang="en">
@@ -23,25 +31,32 @@ check_session();
               <div class="text-center">
                 <h4><i class="fa fa-info-circle"></i> About X-box</h4>
               </div>
-            </div>
-            <div class="card-body px-3 px-md-4">
-              <p>
-                <strong>X-box</strong> is a lightweight web control panel for internet tunneling on OpenWrt, powered by <strong>Sing-box</strong> and <strong>Mihomo</strong> cores.
-              </p>
-              <span class="fw-semibold">Supported protocols &amp; features:</span>
-              <ul class="m-2">
-                <li>VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, and WireGuard</li>
-                <li>Multi-core engine: Sing-box (JSON) &amp; Mihomo (YAML)</li>
-                <li>Atomic nftables firewall modes: TProxy, Redirect, TUN, and Enhance</li>
-                <li>Built-in Link &amp; Subscription Converter with Profile Manager</li>
-                <li>One-click Core Updater &amp; Per-Device LAN Bypass</li>
-              </ul>
               <hr>
+            </div>
+            <div class="card-body px-3 px-md-4 pt-1">
+              <p class="mb-3">
+                <strong>X-box</strong> adalah panel kontrol web ringan untuk manajemen <em>internet tunneling</em> di OpenWrt, ditenagai oleh mesin multi-core <strong>Sing-box</strong> dan <strong>Mihomo</strong>.
+              </p>
+
+              <div class="mb-3">
+                <div class="fw-semibold mb-2"><i class="fa fa-star text-warning me-1"></i> Protokol &amp; Fitur Utama:</div>
+                <ul class="mb-0 ps-3">
+                  <li class="mb-1"><strong>Dukungan Multi-Protokol &amp; Transport:</strong> VLESS (Reality), VMess, Trojan, Shadowsocks, Hysteria2, TUIC, dan WireGuard (WS, gRPC, HTTPUpgrade, TCP).</li>
+                  <li class="mb-1"><strong>Multi-Core Engine:</strong> Peralihan instan antara <strong>Sing-box (.json)</strong> dan <strong>Mihomo (.yaml)</strong> lengkap dengan <em>Dual Real-Time Log Viewer</em>.</li>
+                  <li class="mb-1"><strong>Transparent Proxy (nftables Atomik):</strong> Mendukung mode <code>TProxy</code>, <code>Redirect</code>, <code>TUN</code>, <code>Enhance</code>, dan <code>Mixed</code> untuk mencegat trafik jaringan secara transparan beserta sakelar cepat <em>Block QUIC</em>, <em>Block Public DoH</em>, dan <em>IPv6</em>.</li>
+                  <li class="mb-1"><strong>Unified Config &amp; Converter:</strong> Konverter tautan akun, Base64, dan URL <em>subscription</em> dengan fitur <em>Custom Tag</em>, <em>Custom SNI Wildcard</em>, pemisahan rute <strong>Google</strong> &amp; <strong>Region</strong>, serta editor profil terintegrasi.</li>
+                  <li class="mb-1"><strong>Rule-Set Converter (.SRS &harr; .MRS):</strong> Konversi dua arah antara format biner rule-set Sing-box dan Mihomo langsung dari antarmuka web.</li>
+                  <li><strong>Manajemen Sistem:</strong> Pembaruan <em>core</em> satu klik, bypass perangkat LAN per-IP/MAC, dan pemantauan trafik real-time.</li>
+                </ul>
+              </div>
+
+              <hr>
+
               <div class="border rounded p-3 mb-3 bg-light bg-opacity-50">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                   <div>
                     <div class="small fw-semibold">
-                      <i class="fa fa-code-fork text-primary me-1"></i> Versi X-box: <strong id="xbAppCurVer">v0.1.0-r7</strong>
+                      <i class="fa fa-code-fork text-primary me-1"></i> Versi X-box: <strong id="xbAppCurVer"><?php echo htmlspecialchars($cur_ver); ?></strong>
                       <span id="xbAppLatBadge" class="badge bg-secondary bg-opacity-25 text-reset ms-1">Terpasang</span>
                     </div>
                     <div class="small text-muted">Pembaruan Web UI &amp; skrip langsung dari GitHub (profil VPN &amp; pengaturan tetap aman).</div>
@@ -51,9 +66,10 @@ check_session();
                   </button>
                 </div>
               </div>
+
               <div class="d-flex justify-content-between align-items-center small text-muted">
-                <span>Repo: <a href="https://github.com" target="_blank" class="text-decoration-none">odie84/xbox-openwrt</a></span>
-                <a href="https://github.com" target="_blank" class="text-decoration-none">Report bug</a>
+                <span>Repositori: <a href="https://github.com/odie84/xbox-openwrt" target="_blank" class="text-decoration-none">odie84/xbox-openwrt</a></span>
+                <a href="https://github.com/odie84/xbox-openwrt/issues" target="_blank" class="text-decoration-none"><i class="fa fa-bug me-1"></i>Laporkan Bug</a>
               </div>
             </div>
           </div>
@@ -70,7 +86,7 @@ check_session();
     const badgeEl = document.getElementById('xbAppLatBadge');
     if (!btn || !curEl || !badgeEl) return;
 
-    const state = { cur: 'v0.1.0-r7', lat: '', step: 'check' };
+    const state = { cur: <?php echo json_encode($cur_ver); ?>, lat: '', step: 'check' };
     const norm = v => String(v || '').trim().replace(/^v/i, '');
 
     fetch('api.php?action=xbox_version_info').then(r => r.json()).then(res => {

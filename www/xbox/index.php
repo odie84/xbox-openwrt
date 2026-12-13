@@ -1,5 +1,7 @@
-<?php include("auth.php");
-check_session(); ?>
+<?php
+include("auth.php");
+check_session();
+?>
 <!doctype html>
 <html lang="en">
 
@@ -16,184 +18,134 @@ check_session(); ?>
     <div class="container">
       <div class="row py-2">
         <div class="col-lg-8 col-md-12 mx-auto mt-3 mb-2">
-          <div class="card shadow-sm">
-            <div class="card-header py-2">
-              <div class="d-flex justify-content-between align-items-center">
-                <h5 class="mb-0 fw-bold"><i class="fa fa-home me-1 text-primary"></i> Home</h5>
-                <span class="badge" :class="status ? 'bg-success' : 'bg-secondary'">
-                  {{ status ? 'ACTIVE' : 'STANDBY' }}
-                </span>
+          <div class="card">
+            <div class="card-header">
+              <div class="text-center">
+                <h4><i class="fa fa-home"></i> Home</h4>
               </div>
-            </div>
-            <div class="card-body p-3">
+              <hr>
+              <form id="xboxRunForm" @submit.prevent="runXbox">
+                <div class="row g-2 align-items-end">
+                  <div class="col-6 col-sm-3">
+                    <label class="form-label small text-muted mb-1">Core</label>
+                    <select class="form-select form-select-sm" v-model.number="config.mode" :disabled="status === true" required>
+                      <option v-for="mode in sortedModes" :key="mode.value" :value="mode.value">{{ mode.name }}</option>
+                    </select>
+                  </div>
+                  <div class="col-6 col-sm-3">
+                    <label class="form-label small text-muted mb-1">Profile</label>
+                    <select class="form-select form-select-sm" v-model="config.profile" :disabled="status === true" required>
+                      <option v-for="prof in config.profiles" :key="prof" :value="prof">{{ prof }}</option>
+                    </select>
+                  </div>
+                  <div class="col-6 col-sm-3">
+                    <label class="form-label small text-muted mb-1">Network Mode</label>
+                    <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true" required>
+                      <option value="redirect">Redirect</option>
+                      <option value="tproxy">TProxy</option>
+                      <option value="tun">TUN (Policy)</option>
+                    <option value="tun-auto">TUN (Auto-Route)</option>
+                      <option value="enhance">Enhance</option>
+                      <option value="mixed">Mixed</option>
+                    </select>
+                  </div>
+                  <div class="col-6 col-sm-3">
+                    <label class="form-label small text-muted mb-1">DNS Mode</label>
+                    <select class="form-select form-select-sm" v-model="config.dns_mode" :disabled="status === true" required>
+                      <option value="fake-ip">Fake-IP</option>
+                      <option value="redir-host">Redir-Host</option>
+                    </select>
+                  </div>
 
-              <!-- BARIS 1: 4 Kotak Status Utama -->
-              <div class="row g-2 mb-2">
-                <div class="col-6 col-md-3">
-                  <div class="border rounded p-2 bg-body-tertiary h-100">
-                    <div class="small text-muted mb-1"><i class="fa fa-plug me-1"></i>Status</div>
-                    <div class="small fw-semibold">
-                      <span :class="{ 'text-secondary': connection === 0, 'text-warning': connection === 1, 'text-success': connection === 2, 'text-danger': connection === 3 }">{{ connectionText }}</span>
-                      <span class="text-secondary d-block" style="font-size: 0.72rem;" v-if="connection === 2">{{ connectedTime }}</span>
+                  <div class="col-12 mt-2">
+                    <div class="d-flex flex-wrap gap-3 pt-1">
+                      <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="swQuic" v-model="sysSwitches.disable_quic" @change="saveQuickSwitches" :disabled="status === true">
+                        <label class="form-check-label small text-muted" for="swQuic">Block QUIC</label>
+                      </div>
+                      <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="swIpv6" v-model="sysSwitches.ipv6" @change="saveQuickSwitches" :disabled="status === true">
+                        <label class="form-check-label small text-muted" for="swIpv6">IPv6</label>
+                      </div>
+                      <div class="form-check form-switch mb-0" title="Blokir DoH publik (8.8.8.8, 1.1.1.1, dll) agar browser/HP memakai DNS router">
+                        <input class="form-check-input" type="checkbox" id="swBlockDoh" v-model="sysSwitches.block_doh" @change="saveQuickSwitches" :disabled="status === true">
+                        <label class="form-check-label small text-muted" for="swBlockDoh">Block Public DoH</label>
+                      </div>
+                      <div class="form-check form-switch mb-0" v-if="Number(config.mode) === 1">
+                        <input class="form-check-input" type="checkbox" id="swMhDns" v-model="sysSwitches.mihomo_dns_forward" @change="saveQuickSwitches" :disabled="status === true">
+                        <label class="form-check-label small text-muted" for="swMhDns">Mihomo DNS Forward</label>
+                      </div>
                     </div>
                   </div>
                 </div>
+              </form>
 
-                <div class="col-6 col-md-3">
-                  <div class="border rounded p-2 bg-body-tertiary h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                      <span class="small text-muted"><i class="fa fa-globe me-1"></i>WAN IP</span>
-                      <button type="button" @click="getWanIp" :disabled="isCheckingIp" class="btn btn-link btn-sm p-0 text-primary text-decoration-none" title="Refresh WAN IP"><i class="fa fa-refresh" :class="{ 'fa-spin': isCheckingIp }"></i></button>
-                    </div>
-                    <div class="small fw-semibold">
-                      <div class="text-truncate" :title="wan_ip">{{ wan_ip }}</div>
-                      <div class="text-muted fw-normal text-truncate" style="font-size: 0.72rem;" v-if="wan_country" :title="wan_country">{{ wan_country }}</div>
-                    </div>
+              <div class="row pb-1 pt-3 align-items-start">
+                <div class="col-lg-6 col-md-6">
+                  <div class="pb-1">
+                    <span>Status: </span>
+                    <span :class="{ 'text-secondary': connection === 0, 'text-warning': connection === 1, 'text-success': connection === 2, 'text-danger': connection === 3 }">{{ connectionText }}</span>
+                    <span class="text-secondary" v-if="connection === 2">{{ connectedTime }}</span>
+                  </div>
+                  <div class="pb-1">
+                    <span>WAN IP: </span><span class="text-secondary">{{ wan_ip }} {{ wan_country }}</span>
+                    <a href="#" @click.prevent="getWanIp" class="ms-1 small text-primary" :class="{ 'disabled text-muted': isCheckingIp }">{{ isCheckingIp ? '[Checking...]' : 'Refresh' }}</a>
+                  </div>
+                  <div class="pb-1">
+                    <span>WAN ISP: </span><span class="text-secondary">{{ wan_isp }}</span>
+                  </div>
+                  <div class="pb-1">
+                    <span>Latency: </span>
+                    <span :class="pingColor" class="fw-semibold">{{ pingText }}</span>
+                    <a href="#" @click.prevent="checkPing" class="ms-1 small text-primary" :class="{ 'disabled text-muted': isPinging }">{{ isPinging ? '[Testing...]' : 'Ping' }}</a>
                   </div>
                 </div>
-
-                <div class="col-6 col-md-3">
-                  <div class="border rounded p-2 bg-body-tertiary h-100">
-                    <div class="small text-muted mb-1"><i class="fa fa-building me-1"></i>WAN ISP</div>
-                    <div class="small fw-semibold text-break lh-sm" :title="wan_isp">{{ wan_isp }}</div>
+                <div class="col-lg-6 col-md-6">
+                  <div class="pb-1">
+                    <span>Total Data Transmitted: </span><span class="text-secondary">{{ formatBytes(total_data.tx) }}</span>
                   </div>
-                </div>
-
-                <div class="col-6 col-md-3">
-                  <div class="border rounded p-2 bg-body-tertiary h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                      <span class="small text-muted"><i class="fa fa-bolt me-1"></i>Latency</span>
-                      <button type="button" @click="checkPing" :disabled="isPinging" class="btn btn-link btn-sm p-0 text-primary text-decoration-none" title="Test Latency"><i class="fa" :class="isPinging ? 'fa-spinner fa-spin' : 'fa-bolt'"></i></button>
-                    </div>
-                    <div class="small fw-semibold" :class="pingColor">{{ pingText }}</div>
+                  <div class="pb-1">
+                    <span>Total Data Received: </span><span class="text-secondary">{{ formatBytes(total_data.rx) }}</span>
+                  </div>
+                  <div class="pb-1 d-flex flex-wrap align-items-center gap-1">
+                    <span>Mode: </span>
+                    <span class="badge" :class="dns_mode === 'Fake-IP' ? 'bg-warning text-dark' : 'bg-success'">DNS: {{ dns_mode }}</span>
+                    <span class="badge" :class="quic_status === 'Disabled' ? 'bg-danger' : 'bg-info text-dark'">QUIC: {{ quic_status }}</span>
+                    <span class="badge bg-primary">{{ ip_stack }}</span>
+                  </div>
+                  <div class="pt-2 d-flex gap-2">
+                    <button type="submit" form="xboxRunForm" class="btn btn-sm w-100 fw-semibold" :class="{ 'btn-danger': status, 'btn-primary': !status }">
+                      {{ statusText }}
+                    </button>
+                    <button type="button" @click="restartXbox" :disabled="!status || isRestarting" class="btn btn-sm fw-semibold px-3" :class="status ? 'btn-warning' : 'btn-outline-secondary'" title="Restart">
+                      <i class="fa fa-refresh" :class="{ 'fa-spin': isRestarting }"></i>
+                    </button>
                   </div>
                 </div>
               </div>
 
-              <!-- BARIS 2: Traffic Upload & Download (50:50 Seimbang) -->
-              <div class="row g-2 mb-2">
-                <div class="col-6">
-                  <div class="border rounded p-2 px-3 bg-body-tertiary h-100 d-flex align-items-center justify-content-between">
-                    <div>
-                      <div class="small text-muted"><i class="fa fa-arrow-up text-info me-1"></i>Transmitted</div>
-                      <div class="fw-bold small mt-1">{{ formatBytes(total_data.tx) }}</div>
-                    </div>
-                    <i class="fa fa-cloud-upload text-info opacity-50 fs-4"></i>
-                  </div>
-                </div>
-
-                <div class="col-6">
-                  <div class="border rounded p-2 px-3 bg-body-tertiary h-100 d-flex align-items-center justify-content-between">
-                    <div>
-                      <div class="small text-muted"><i class="fa fa-arrow-down text-success me-1"></i>Received</div>
-                      <div class="fw-bold small mt-1">{{ formatBytes(total_data.rx) }}</div>
-                    </div>
-                    <i class="fa fa-cloud-download text-success opacity-50 fs-4"></i>
-                  </div>
-                </div>
-              </div>
-
-              <!-- BARIS 3: Active Mode Strip (Sejajar & Proporsional) -->
-              <div class="border rounded p-2 px-3 bg-body-tertiary mb-3">
-                <div class="small text-muted mb-2"><i class="fa fa-tags me-1"></i>Active Mode</div>
-                <div class="d-flex flex-wrap gap-2">
-                  <span class="badge bg-primary flex-fill py-2">
-                    CORE: {{ config.mode === 1 ? 'MIHOMO' : 'SING-BOX' }}
-                  </span>
-                  <span class="badge bg-secondary flex-fill py-2">
-                    NET: {{ (config.network_mode || 'tproxy').toUpperCase() }}
-                  </span>
-                  <span class="badge flex-fill py-2" :class="dns_mode === 'Fake-IP' ? 'bg-warning text-dark' : 'bg-success'">
-                    DNS: {{ dns_mode }}
-                  </span>
-                  <span v-if="config.mode === 1" class="badge flex-fill py-2" :class="sysSwitches.mihomo_dns_forward ? 'bg-success' : 'bg-secondary'">
-                    DNS FWD: {{ sysSwitches.mihomo_dns_forward ? 'ON' : 'OFF' }}
-                  </span>
-                  <span class="badge flex-fill py-2" :class="quic_status === 'Disabled' ? 'bg-danger' : 'bg-info text-dark'">
-                    QUIC: {{ quic_status }}
-                  </span>
-                  <span class="badge bg-dark border flex-fill py-2">
-                    {{ ip_stack }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- BARIS 3: Core & Network Settings + Tombol Start (Kiri) & Service Log (Kanan) -->
-              <div class="row g-3 mb-1 align-items-stretch">
-                <div class="col-12 col-md-6 d-flex flex-column">
-                  <label class="form-label small fw-semibold text-muted mb-1"><i class="fa fa-sliders me-1"></i>Core &amp; Network Settings</label>
-                  <div class="border rounded p-3 bg-body-tertiary flex-grow-1 d-flex flex-column justify-content-between">
-
-                    <div class="row g-2 mb-3">
-                      <div class="col-12 col-sm-6">
-                        <label class="form-label small text-muted mb-1">Active Core</label>
-                        <select class="form-select form-select-sm" v-model.number="config.mode" :disabled="status === true" required>
-                          <option v-for="mode in sortedModes" :key="mode.value" :value="mode.value">{{ mode.name }}</option>
-                        </select>
-                      </div>
-
-                      <div class="col-12 col-sm-6">
-                        <label class="form-label small text-muted mb-1">Network Mode</label>
-                        <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true" required>
-                          <option value="tproxy">TProxy (Default)</option>
-                          <option value="tun">TUN (Virtual Interface)</option>
-                          <option value="enhance">Enhance (Redirect TCP + TProxy UDP)</option>
-                          <option value="mixed">Mixed (Redirect TCP + TUN UDP)</option>
-                          <option value="redirect">Redirect (TCP Only)</option>
-                        </select>
-                      </div>
-
-                      <div class="col-12 col-sm-6">
-                        <label class="form-label small text-muted mb-1">Active Profile</label>
-                        <select class="form-select form-select-sm" v-model="config.profile" :disabled="status === true">
-                          <option v-for="p in config.profiles" :key="p" :value="p">{{ p }}</option>
-                        </select>
-                      </div>
-
-                      <div class="col-12 col-sm-6">
-                        <label class="form-label small text-muted mb-1">DNS Mode</label>
-                        <select class="form-select form-select-sm" v-model="config.dns_mode" :disabled="status === true" required>
-                          <option value="redir-host">Redir-Host</option>
-                          <option value="fake-ip">Fake-IP</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div class="border-top pt-2 d-flex flex-column gap-2">
-                        <div class="form-check form-switch mb-0">
-                          <input class="form-check-input" type="checkbox" id="idxQuicSwitch" v-model="sysSwitches.disable_quic" @change="saveQuickSwitches">
-                          <label class="form-check-label small" for="idxQuicSwitch">Disable QUIC</label>
-                        </div>
-                        <div class="form-check form-switch mb-0">
-                          <input class="form-check-input" type="checkbox" id="idxIpv6Switch" v-model="sysSwitches.ipv6" @change="saveQuickSwitches">
-                          <label class="form-check-label small" for="idxIpv6Switch">Enable IPv6</label>
-                        </div>
-                        <div class="form-check form-switch mb-0" v-if="config.mode === 1">
-                          <input class="form-check-input" type="checkbox" id="idxMihomoDnsSwitch" v-model="sysSwitches.mihomo_dns_forward" @change="saveQuickSwitches">
-                          <label class="form-check-label small" for="idxMihomoDnsSwitch">DNS Forward (Mihomo)</label>
-                        </div>
-                      </div>
-
-                      <div class="d-flex gap-2 border-top pt-3 mt-3">
-                        <button type="button" @click="runXbox" class="btn btn-sm w-100 fw-semibold" :class="{ 'btn-danger': status, 'btn-primary': !status }">
-                          <i class="fa me-1" :class="status ? 'fa-stop-circle' : 'fa-play-circle'"></i> {{ statusText }}
-                        </button>
-                        <button type="button" @click="restartXbox" :disabled="!status" class="btn btn-sm fw-semibold px-2" :class="status ? 'btn-warning text-dark' : 'btn-outline-secondary'" title="Restart Service">
-                          <i class="fa fa-refresh"></i>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div class="col-12 col-md-6 d-flex flex-column">
+              <div class="row g-2 pt-2">
+                <div class="col-12 col-md-6">
                   <div class="d-flex justify-content-between align-items-center mb-1">
-                    <label class="form-label small fw-semibold text-muted mb-0"><i class="fa fa-terminal me-1"></i>Service Log</label>
-                    <button type="button" @click="clearLog" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" title="Clear Log"><i class="fa fa-trash"></i></button>
+                    <span class="small fw-semibold text-muted"><i class="fa fa-cogs me-1"></i>Service Log</span>
+                    <div class="d-flex gap-2">
+                      <a href="#" @click.prevent="copyText(log, 'Service log')" class="text-primary small text-decoration-none"><i class="fa fa-copy"></i> Copy</a>
+                      <a href="#" @click.prevent="clearLog" class="text-danger small text-decoration-none"><i class="fa fa-trash-o"></i> Clear</a>
+                    </div>
                   </div>
-                  <div class="position-relative flex-grow-1" style="min-height: 330px;">
-                    <pre ref="log" v-html="formattedLog" class="form-control xbox-log-box mb-0" style="font-size: 0.71rem; line-height: 1.38; padding: 0.5rem 0.65rem; position: absolute; top: 0; bottom: 0; left: 0; right: 0; width: 100% !important; height: 100% !important; min-height: 100% !important; max-height: none !important; overflow-y: auto;"></pre>
+                  <pre ref="log" v-html="formattedLog" class="form-control xbox-log-box"></pre>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small fw-semibold text-muted"><i class="fa fa-terminal me-1"></i>Core Log ({{ activeCoreName }})</span>
+                    <div class="d-flex gap-2">
+                      <a href="#" @click.prevent="refreshCoreLog" class="text-success small text-decoration-none"><i class="fa fa-refresh"></i> Refresh</a>
+                      <a href="#" @click.prevent="copyText(coreLog, 'Core log')" class="text-primary small text-decoration-none"><i class="fa fa-copy"></i> Copy</a>
+                      <a href="#" @click.prevent="clearCoreLog" class="text-danger small text-decoration-none"><i class="fa fa-trash-o"></i> Clear</a>
+                    </div>
                   </div>
+                  <pre ref="coreLog" v-html="formattedCoreLog" class="form-control xbox-log-box"></pre>
                 </div>
               </div>
             </div>

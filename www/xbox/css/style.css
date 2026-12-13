@@ -11,23 +11,8 @@ body {
   align-items: center;
 }
 
-textarea.form-control:not([readonly]) {
-  background-color: #f4f6f8 !important;
-  border-color: #ced4da;
-  color: #212529 !important;
-}
 
-select.form-select:not(:disabled) {
-  background-color: #f4f6f8 !important;
-  border-color: #ced4da;
-  color: #212529 !important;
-}
 
-input.form-control:not(:disabled):not([readonly]) {
-  background-color: #f4f6f8 !important;
-  border-color: #ced4da;
-  color: #212529 !important;
-}
 
 /* === X-BOX LOG BOX (index.php) === */
 .xbox-log-box {

@@ -111,6 +111,7 @@ createApp({
   const btnUpdMh = document.getElementById('xbBtnUpdMh');
   const btnSaveBypass = document.getElementById('xbBtnSaveBypass');
   const hotplugSw = document.getElementById('xbHotplugSwitch');
+  const watchdogSw = document.getElementById('xbWatchdogSwitch');
   if (!btnUpdSb || !btnUpdMh || !btnSaveBypass || !hotplugSw) return;
 
   const xbCoreState = {
@@ -140,6 +141,15 @@ createApp({
         hotplugSw.checked = !!r3.data.enabled;
         bg.className = 'badge ms-1 ' + (hotplugSw.checked ? 'bg-success' : 'bg-secondary');
         bg.textContent = hotplugSw.checked ? 'Aktif' : 'Nonaktif';
+      }
+      if (watchdogSw) {
+        const r4 = await fetch('api.php?action=get_watchdog').then(r => r.json());
+        if (r4.status === 'OK') {
+          const bgW = document.getElementById('xbWatchdogBadge');
+          watchdogSw.checked = !!r4.data.enabled;
+          bgW.className = 'badge ms-1 ' + (watchdogSw.checked ? 'bg-success' : 'bg-secondary');
+          bgW.textContent = watchdogSw.checked ? 'Aktif' : 'Nonaktif';
+        }
       }
     } catch (e) {}
   }
@@ -290,6 +300,24 @@ createApp({
     }
   });
 
+  if (watchdogSw) {
+    watchdogSw.addEventListener('change', async function() {
+      const sw = this, bg = document.getElementById('xbWatchdogBadge');
+      sw.disabled = true;
+      try {
+        const res = await fetch('api.php?action=save_watchdog', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: sw.checked })
+        }).then(r => r.json());
+        if (res.status === 'OK') {
+          bg.className = 'badge ms-1 ' + (sw.checked ? 'bg-success' : 'bg-secondary');
+          bg.textContent = sw.checked ? 'Aktif' : 'Nonaktif';
+          if (window.Swal) Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: res.data, showConfirmButton: false, timer: 2000 });
+        }
+      } finally { sw.disabled = false; }
+    });
+  }
   hotplugSw.addEventListener('change', async function() {
     const sw = this, bg = document.getElementById('xbHotplugBadge');
     sw.disabled = true;

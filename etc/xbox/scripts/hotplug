@@ -27,7 +27,7 @@ xbox_hotplug_run() {
   esac
 
   case "$INTERFACE" in
-    lan|wan*|wwan*|modem*|usb*|eth1)
+    lan|wan*|wwan*|modem*|usb*|eth*|tether*)
       SERVICE_BIN="/etc/xbox/scripts/service"
       [ -x "$SERVICE_BIN" ] || return 0
 
@@ -40,9 +40,15 @@ xbox_hotplug_run() {
       (
         export PATH="/etc/xbox/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         sleep 3
+        LOCK_DIR="/tmp/xbox_hotplug.lockdir"
+        if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+          exit 0
+        fi
+        trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT
+
         logger -t XBOX-HOTPLUG "Interface $INTERFACE ($ACTION). Syncing & renewing xbox service..."
         [ -x /etc/xbox/scripts/sync_config.sh ] && /etc/xbox/scripts/sync_config.sh >/dev/null 2>&1
-        flock -w 15 /var/run/xbox_hotplug.lock "$SERVICE_BIN" renew
+        "$SERVICE_BIN" renew >/dev/null 2>&1
       ) </dev/null >/dev/null 2>&1 &
       ;;
   esac

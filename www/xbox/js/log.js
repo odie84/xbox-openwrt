@@ -29,8 +29,40 @@ function copyTextSafe(txt) {
 
   if (!logSelect || !logBox) return;
 
+  function formatColoredLog(rawText, emptyMsg) {
+    const str = rawText ? String(rawText) : "";
+    if (!str.trim()) return '<span class="log-ts">' + emptyMsg + '</span>';
+    const esc = (s) =>
+      s
+        .replace(/\x1b\[[0-9;]*m/g, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    return str
+      .split(/\r?\n/)
+      .map((line) => {
+        const clean = esc(line);
+        const m = clean.match(
+          /^(\[[^\]]+\]|\+0700\s+\S+|\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}\S*)\s*(INFO|DEBUG|WARN(?:ING)?|ERROR|FATAL|PANIC):?\s*(.*)$/i
+        );
+        if (m) {
+          let cls = "log-info";
+          if (/^debug/i.test(m[2])) cls = "log-debug";
+          else if (/^warn/i.test(m[2])) cls = "log-warn";
+          else if (/^(error|fatal|panic)/i.test(m[2])) cls = "log-err";
+          return (
+            '<span class="log-ts">' + m[1] +
+            '</span> <span class="' + cls + '">' + m[2] +
+            '</span> <span class="log-msg">' + m[3] + '</span>'
+          );
+        }
+        return '<span class="log-msg">' + clean + '</span>';
+      })
+      .join("\n");
+  }
+
   function renderLog() {
-    const q = filterInput.value.trim().toLowerCase();
+    const q = (filterInput ? filterInput.value : "").trim().toLowerCase();
     const text = q
       ? rawLog
           .split("\n")
@@ -39,7 +71,7 @@ function copyTextSafe(txt) {
       : rawLog;
     const atBottom =
       logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 40;
-    logBox.textContent = text || "Belum ada catatan log pada file ini.";
+    logBox.innerHTML = formatColoredLog(text, "Belum ada catatan log pada file ini.");
     if (atBottom) logBox.scrollTop = logBox.scrollHeight;
   }
 
@@ -77,7 +109,7 @@ function copyTextSafe(txt) {
       ),
     );
   });
-  filterInput.addEventListener("input", renderLog);
+  if (filterInput) if (filterInput) filterInput.addEventListener("input", renderLog);
   document.getElementById("btnRefresh").addEventListener("click", () => {
     fetchLog().then(() => showLogToast("Log diperbarui", "info"));
   });

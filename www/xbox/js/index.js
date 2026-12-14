@@ -64,6 +64,7 @@ createApp({
           modes: [
             { value: 0, name: "sing-box" },
             { value: 1, name: "mihomo" },
+            { value: 2, name: "sing-box-ebpf" },
           ],
         },
       },
@@ -134,7 +135,8 @@ createApp({
         .then(() => this.getCoreLog())
         .then(() => this.applyConfig())
         .then(() => {
-          const coreName = Number(mode) === 1 ? "Mihomo" : "Sing-Box";
+          const coreName = Number(mode) === 1 ? "Mihomo" : (Number(mode) === 2 ? "Sing-Box eBPF" : "Sing-Box");
+          if (Number(mode) === 2) { this.config.network_mode = "ebpf"; } else if (this.config.network_mode === "ebpf") { this.config.network_mode = "tproxy"; }
           this.showToast("Core: " + coreName, "info");
         })
         .finally(() => {

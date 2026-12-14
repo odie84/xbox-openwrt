@@ -40,9 +40,10 @@ check_session();
                   </div>
                   <div class="col-6 col-sm-3">
                     <label class="form-label small text-muted mb-1">Network Mode</label>
-                    <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true" required>
+                    <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true || Number(config.mode) === 2" required>
                       <option value="redirect">Redirect</option>
                       <option value="tproxy">TProxy</option>
+                      <option value="ebpf" v-if="Number(config.mode) === 2">eBPF (Zero-NFT)</option>
                       <option value="tun">TUN (Policy)</option>
                     <option value="tun-auto">TUN (Auto-Route)</option>
                       <option value="enhance">Enhance</option>
@@ -114,39 +115,39 @@ check_session();
                     <span class="badge bg-primary">{{ ip_stack }}</span>
                   </div>
                   <div class="pt-2 d-flex gap-2">
-                    <button type="submit" form="xboxRunForm" class="btn btn-sm w-100 fw-semibold" :class="{ 'btn-danger': status, 'btn-primary': !status }">
-                      {{ statusText }}
+                    <button type="submit" form="xboxRunForm" class="btn btn-sm w-50 fw-semibold" :class="status ? 'btn-danger' : 'btn-primary'">
+                      <i class="fa me-1" :class="status ? 'fa-stop-circle' : 'fa-play-circle'"></i>{{ statusText }}
                     </button>
-                    <button type="button" @click="restartXbox" :disabled="!status || isRestarting" class="btn btn-sm fw-semibold px-3" :class="status ? 'btn-warning' : 'btn-outline-secondary'" title="Restart">
-                      <i class="fa fa-refresh" :class="{ 'fa-spin': isRestarting }"></i>
+                    <button type="button" @click="restartXbox" :disabled="!status || isRestarting" class="btn btn-sm w-50 fw-semibold" :class="status ? 'btn-outline-warning' : 'btn-outline-secondary'" title="Restart">
+                      <i class="fa fa-refresh me-1" :class="{ 'fa-spin': isRestarting }"></i>Restart
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div class="row g-2 pt-2">
-                <div class="col-12 col-md-6">
-                  <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="small fw-semibold text-muted"><i class="fa fa-cogs me-1"></i>Service Log</span>
-                    <div class="d-flex gap-2">
-                      <a href="#" @click.prevent="copyText(log, 'Service log')" class="text-primary small text-decoration-none"><i class="fa fa-copy"></i> Copy</a>
-                      <a href="#" @click.prevent="clearLog" class="text-danger small text-decoration-none"><i class="fa fa-trash-o"></i> Clear</a>
-                    </div>
+              <hr class="my-3">
+              <div class="pt-1">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="small fw-semibold text-muted"><i class="fa fa-terminal me-1"></i>Logs</span>
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="autoRefreshLog" checked>
+                    <label class="form-check-label small text-muted" for="autoRefreshLog">Auto (2s)</label>
                   </div>
-                  <pre ref="log" v-html="formattedLog" class="form-control xbox-log-box"></pre>
                 </div>
-
-                <div class="col-12 col-md-6">
-                  <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="small fw-semibold text-muted"><i class="fa fa-terminal me-1"></i>Core Log ({{ activeCoreName }})</span>
-                    <div class="d-flex gap-2">
-                      <a href="#" @click.prevent="refreshCoreLog" class="text-success small text-decoration-none"><i class="fa fa-refresh"></i> Refresh</a>
-                      <a href="#" @click.prevent="copyText(coreLog, 'Core log')" class="text-primary small text-decoration-none"><i class="fa fa-copy"></i> Copy</a>
-                      <a href="#" @click.prevent="clearCoreLog" class="text-danger small text-decoration-none"><i class="fa fa-trash-o"></i> Clear</a>
-                    </div>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                  <select id="logSelect" class="form-select form-select-sm w-auto" style="min-width: 0; max-width: 62%;">
+                    <option value="runs" selected>Service Log (runs.log)</option>
+                    <option value="sing-box-ebpf">Sing-box eBPF (sing-box-ebpf.log)</option>
+                    <option value="sing-box">Sing-box Core (sing-box.log)</option>
+                    <option value="mihomo">Mihomo Core (mihomo.log)</option>
+                  </select>
+                  <div class="btn-group btn-group-sm flex-shrink-0">
+                    <button type="button" id="btnRefresh" class="btn btn-outline-secondary" title="Refresh"><i class="fa fa-refresh me-1"></i>Refresh</button>
+                    <button type="button" id="btnCopy" class="btn btn-outline-secondary" title="Copy"><i class="fa fa-copy me-1"></i>Copy</button>
+                    <button type="button" id="btnClear" class="btn btn-outline-danger" title="Clear"><i class="fa fa-trash me-1"></i>Clear</button>
                   </div>
-                  <pre ref="coreLog" v-html="formattedCoreLog" class="form-control xbox-log-box"></pre>
                 </div>
+                <pre id="logBox" class="form-control xbox-log-box">Memuat log...</pre>
               </div>
             </div>
           </div>
@@ -157,6 +158,7 @@ check_session();
   </div>
   <?php include("javascript.php"); ?>
   <script src="js/index.js?v=<?php echo filemtime(__DIR__ . "/js/index.js"); ?>"></script>
+  <script src="js/log.js?v=<?php echo filemtime(__DIR__ . "/js/log.js"); ?>"></script>
 </body>
 
 </html>

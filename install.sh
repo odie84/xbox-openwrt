@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-VER="0.1.1-r5"
+VER="0.1.1-r6"
 GH="github.""com"
 URL="https://${GH}/odie84/xbox-openwrt/releases/download/xbox-${VER}/xbox-${VER}_aarch64.tar.gz"
 TMP_TAR="/tmp/xbox-${VER}_aarch64.tar.gz"
@@ -17,6 +17,7 @@ elif command -v opkg >/dev/null 2>&1; then
 fi
 
 [ ! -e /usr/bin/php-cli ] && [ -x /usr/bin/php8-cli ] && ln -sf /usr/bin/php8-cli /usr/bin/php-cli
+[ ! -e /usr/sbin/ip ] && [ -x /usr/libexec/ip-full ] && ln -sf /usr/libexec/ip-full /usr/sbin/ip
 
 if uci -q get uhttpd.main >/dev/null 2>&1; then
   if ! uci -q get uhttpd.main.interpreter | grep -q "php-cgi"; then

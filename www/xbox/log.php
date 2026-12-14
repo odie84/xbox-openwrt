@@ -13,6 +13,7 @@ if (file_exists("/etc/xbox/setting.ini")) {
 $log_files = [
   'runs' => '/etc/xbox/run/runs.log',
   'sing-box' => '/etc/xbox/run/sing-box.log',
+  'sing-box-ebpf' => '/etc/xbox/run/sing-box-ebpf.log',
   'mihomo' => '/etc/xbox/run/mihomo.log'
 ];
 
@@ -43,23 +44,6 @@ if (isset($_GET['ajax'])) {
 <head>
   <?php $title = "System Logs";
   include("head.php"); ?>
-  <style>
-    .log-viewer-box {
-      font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
-      font-size: 12.5px;
-      line-height: 1.48;
-      background-color: #161920;
-      color: #e2e8f0;
-      border: 1px solid #2d333f;
-      border-radius: 6px;
-      height: 340px;
-      min-height: 260px;
-      overflow-y: auto;
-      padding: 12px 14px;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-  </style>
 </head>
 
 <body>

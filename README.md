@@ -8,18 +8,18 @@
 
 | Fitur | X-box Classic (Aktif) | X-box Bento (Arsip / Legacy) |
 | :--- | :--- | :--- |
-| **Status Pengembangan** | **Aktif (v0.1.1-r5)** | Diarsipkan (Tidak ada pembaruan baru) |
+| **Status Pengembangan** | **Aktif (v0.1.1-r6)** | Diarsipkan (Tidak ada pembaruan baru) |
 | **Direktori Web** | `/www/xbox/` | `/www/xbox-bento/` |
 | **Alamat Akses** | `http://<IP-Router>/xbox/` | `http://<IP-Router>/xbox-bento/` |
-| **Tag Rilis GitHub** | `xbox-0.1.1-r5` | `xbox-bento-0.1.0-r2` |
+| **Tag Rilis GitHub** | `xbox-0.1.1-r6` | `xbox-bento-0.1.0-r2` |
 | **Inti Proxy** | Sing-box & Mihomo | Sing-box & Mihomo |
 
 ---
 
 ## Fitur Utama (X-box Classic)
 
-* **Dual Core Engine:** Beralih dengan mudah antara **Sing-box** (`.json`) dan **Mihomo** (`.yaml`) lengkap dengan *Dual Real-Time Log Viewer* (Log Layanan & Log Core).
-* **Multi Network & DNS Mode:** Mendukung mode *Transparent Proxy* `TProxy`, `TUN`, `Enhance` (Redirect + TProxy), `Mixed` (Redirect + TUN), dan `Redirect` dengan mode DNS `Redir-Host` maupun `Fake-IP`.
+* **Multi Core Engine:** Mendukung **Sing-box** (`.json`), **Sing-box eBPF** (akselerasi kernel `cgroup + tcx` Zero-NFT), dan **Mihomo** (`.yaml`) lengkap dengan pembaruan biner otomatis (*Core Updater*) dan *Unified Real-Time Log Viewer*.
+* **Multi Network & DNS Mode:** Mendukung mode akselerasi **`eBPF` (`cgroup + tcx` Zero-NFT)**, `TProxy`, `TUN`, `Enhance` (Redirect + TProxy), `Mixed` (Redirect + TUN), dan `Redirect` dengan mode DNS `Redir-Host` maupun `Fake-IP`.
 * **Built-in Config & Subscription Converter:** Mengonversi link `vmess://`, `vless://` (termasuk Reality), `trojan://`, `ss://`, `hysteria2://`, `tuic://`, serta transport `ws`, `grpc`, `httpupgrade`, Base64, dan URL *subscription* menjadi konfigurasi penuh dengan fitur *Custom Tag*, *Custom SNI Wildcard*, serta pemisahan rute **Google** & **Region**.
 * **Two-Way Rule-Set Converter (`.srs` &harr; `.mrs`):** Konversi dua arah antara format biner rule-set Sing-box dan Mihomo langsung dari antarmuka web.
 * **Ace Code Editor & Profile Manager:** Penyunting, pemuat, dan penghapus profil konfigurasi langsung di browser dengan dukungan tema terang/gelap (*Dark/Light Mode*).
@@ -60,11 +60,11 @@ Unduh file `.ipk` atau `.apk` dari halaman [GitHub Releases](https://github.com)
   ```
 * **Via `apk` (`.apk`):**
   ```sh
-  apk add --allow-untrusted /tmp/xbox-0.1.1-r5_p5-r0.apk
+  apk add --allow-untrusted /tmp/xbox-0.1.1-r6_p5-r0.apk
   ```
 
 Setelah instalasi selesai, buka browser dan akses:
-* **URL:** `http://<IP-Router>/xbox/` (default: `http://192.168.1`)
+* **URL:** `http://<IP-Router>/xbox/` (default: `http://192.168.1.1`)
 * **Password Bawaan:** `admin`
 
 ### 3. X-box Bento (`/www/xbox-bento/`) — *Versi Arsip*
@@ -85,3 +85,18 @@ wget -O /tmp/install_bento.sh https://raw.githubusercontent.com/odie84/xbox-open
   opkg remove xbox   # untuk opkg
   apk del xbox       # untuk apk
   ```
+
+
+---
+
+## Kredit & Apresiasi (Credits)
+
+Proyek **X-box OpenWrt** dapat berjalan berkat karya dan kontribusi luar biasa dari para pengembang berikut:
+
+* **[SagerNet (sing-box)](https://github.com)** — Mesin inti (*core*) universal proxy platform Sing-box.
+* **[MetaCubeX (Mihomo)](https://github.com)** — Mesin inti (*core*) Mihomo (Clash.Meta).
+* **[reF1nd (sing-box-releases)](https://github.com)** — Penyedia build biner **Sing-box eBPF** dengan akselerasi kernel `cgroup` + `tcx` (*Zero-NFT*).
+* **[malikshi](https://github.com)** — Penyedia *rule-set* biner (`.srs` & `.mrs`) untuk domain dan IP regional Indonesia.
+* **[haishanh (Yacd)](https://github.com)** & **[MetaCubeX (metacubexd)](https://github.com)** — Antarmuka dashboard panel kontrol koneksi dan pemilih node.
+* **[OpenWrt Project](https://openwrt.org)** — Sistem operasi router sumber terbuka berbasis Linux.
+* **[Bootstrap](https://getbootstrap.com)**, **[Vue.js](https://vuejs.org)**, & **[Ace Editor](https://c9.io)** — Pustaka antarmuka web responsif dan penyunting kode konfigurasi.

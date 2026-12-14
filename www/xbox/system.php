@@ -40,18 +40,27 @@ check_session();
                           <span>Sing-box: <strong id="xbVerSb">Mengecek...</strong></span>
                           <span id="xbLatSb" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                         </div>
+                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
+                          <span>Sing-box eBPF: <strong id="xbVerSbEbpf">Mengecek...</strong></span>
+                          <span id="xbLatSbEbpf" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
+                        </div>
                         <div class="d-flex justify-content-between align-items-center py-1 gap-2">
                           <span>Mihomo: <strong id="xbVerMh">Mengecek...</strong></span>
                           <span id="xbLatMh" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                         </div>
                       </div>
                     </div>
-                    <div class="d-flex gap-2">
-                      <button type="button" id="xbBtnUpdSb" class="btn btn-outline-success btn-sm w-100 fw-semibold">
-                        <i class="fa fa-search me-1"></i> Cek Update Sing-box
-                      </button>
-                      <button type="button" id="xbBtnUpdMh" class="btn btn-outline-primary btn-sm w-100 fw-semibold">
-                        <i class="fa fa-search me-1"></i> Cek Update Mihomo
+                    <div class="d-flex flex-column gap-2">
+                      <div class="d-flex gap-2">
+                        <button type="button" id="xbBtnUpdSb" class="btn btn-outline-success btn-sm w-100 fw-semibold">
+                          <i class="fa fa-search me-1"></i> Cek Sing-box
+                        </button>
+                        <button type="button" id="xbBtnUpdMh" class="btn btn-outline-primary btn-sm w-100 fw-semibold">
+                          <i class="fa fa-search me-1"></i> Cek Mihomo
+                        </button>
+                      </div>
+                      <button type="button" id="xbBtnUpdSbEbpf" class="btn btn-outline-warning btn-sm w-100 fw-semibold">
+                        <i class="fa fa-bolt me-1"></i> Cek Update Sing-box eBPF
                       </button>
                     </div>
                   </div>

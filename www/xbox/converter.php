@@ -6,6 +6,7 @@ $ini = @file_get_contents('/etc/xbox/setting.ini') ?: '';
 $active_net = 'tproxy';
 if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)) {
   $active_net = strtolower(trim($m[1]));
+  if ($active_net === 'ebpf') $active_net = 'tproxy';
 }
 ?>
 <!doctype html>
@@ -16,47 +17,6 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
   $title = "Config Converter";
   include("head.php");
   ?>
-  <style>
-    .ace-xbox-box {
-      width: 100%;
-      height: 22rem;
-      border-radius: 0.375rem;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-    }
-  </style>
-  <style>
-    .conv-code-area {
-      font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
-      font-size: 12.5px;
-      line-height: 1.45;
-    }
-
-    .mode-pill {
-      font-size: 0.78rem;
-      letter-spacing: 0.4px;
-      padding: 0.35em 0.75em;
-    }
-  </style>
-  <style id="xb-light-editor-fix">
-    html:not([data-bs-theme="dark"]) body:not([data-bs-theme="dark"]):not(.dark-mode) .ace-xbox-box,
-    html:not([data-bs-theme="dark"]) body:not([data-bs-theme="dark"]):not(.dark-mode) .ace_editor:not(.ace_dark),
-    html:not([data-bs-theme="dark"]) body:not([data-bs-theme="dark"]):not(.dark-mode) textarea.form-control {
-      background-color: #e8ecf1 !important;
-      color: #1e293b !important;
-      border-color: #cbd5e1 !important;
-    }
-
-    html:not([data-bs-theme="dark"]) body:not([data-bs-theme="dark"]):not(.dark-mode) .ace_editor:not(.ace_dark) .ace_gutter {
-      background-color: #dce2e9 !important;
-      color: #475569 !important;
-      border-right: 1px solid #cbd5e1 !important;
-    }
-
-    html:not([data-bs-theme="dark"]) body:not([data-bs-theme="dark"]):not(.dark-mode) .ace_editor:not(.ace_dark) .ace_marker-layer .ace_active-line,
-    html:not([data-bs-theme="dark"]) body:not([data-bs-theme="dark"]):not(.dark-mode) .ace_editor:not(.ace_dark) .ace_gutter-active-line {
-      background-color: rgba(148, 163, 184, 0.25) !important;
-    }
-  </style>
 </head>
 
 <body>

@@ -872,7 +872,11 @@ createApp({
           this.customTagName,
         );
       else if (lower.startsWith("ss://"))
-        ob = this.convertShadowsocks(raw, this.enableCustomTag, this.customTagName);
+        ob = this.convertShadowsocks(
+          raw,
+          this.enableCustomTag,
+          this.customTagName,
+        );
       else if (lower.startsWith("tuic://"))
         ob = this.convertTuic(raw, this.enableCustomTag, this.customTagName);
       else if (lower.startsWith("anytls://"))
@@ -1384,11 +1388,7 @@ createApp({
               '      - "1.1.1.1"',
               '      - "8.8.8.8"',
             ].join("\n")
-          : [
-              "",
-              "  nameserver-policy:",
-              '    "+.lan": "127.0.0.1"',
-            ].join("\n");
+          : ["", "  nameserver-policy:", '    "+.lan": "127.0.0.1"'].join("\n");
       const rulesList =
         this.outputMode === "rules"
           ? [
@@ -1491,8 +1491,6 @@ createApp({
         const clone = Object.assign({}, p);
         clone.routing_mark = 666;
         clone.domain_resolver = "direct-dns";
-        clone.tcp_fast_open = false;
-        clone.connect_timeout = "10s";
         return clone;
       });
       const tags = enhancedProxies.map((o) => o.tag);
@@ -1613,10 +1611,10 @@ createApp({
       ];
 
       const routeObj = {
-        default_mark: 666,
-        auto_detect_interface: true,
-        default_domain_resolver: "direct-dns",
         final: "Proxy",
+        auto_detect_interface: true,
+        default_mark: 666,
+        default_domain_resolver: "direct-dns",
         rule_set: [
           {
             tag: "geosite-ads",
@@ -1663,7 +1661,12 @@ createApp({
         ],
         rules: [
           { action: "sniff" },
-          { protocol: "dns", action: "hijack-dns" },
+          {
+            type: "logical",
+            mode: "or",
+            rules: [{ port: 53 }, { protocol: "dns" }],
+            action: "hijack-dns",
+          },
           { protocol: "quic", action: "reject" },
           { rule_set: ["geosite-ads"], action: "reject" },
           { ip_is_private: true, action: "route", outbound: "direct" },
@@ -1736,8 +1739,6 @@ createApp({
         const clone = Object.assign({}, p);
         clone.routing_mark = 666;
         clone.domain_resolver = "dns-direct";
-        clone.tcp_fast_open = false;
-        clone.connect_timeout = "10s";
         return clone;
       });
       const tags = enhancedProxies.map((o) => o.tag);
@@ -1808,17 +1809,29 @@ createApp({
           path: "/dns-query",
           detour: mainProxyTag,
         },
-        { type: "udp", tag: "dns-direct", server: "223.5.5.5", routing_mark: 666 },
+        {
+          type: "udp",
+          tag: "dns-direct",
+          server: "223.5.5.5",
+          routing_mark: 666,
+        },
       ];
-      const dnsRules = [{ domain_suffix: [".lan"], action: "route", server: "dns-direct" }];
+      const dnsRules = [
+        { domain_suffix: [".lan"], action: "route", server: "dns-direct" },
+      ];
       const routeObj = {
-        default_mark: 666,
-        auto_detect_interface: true,
-        default_domain_resolver: "dns-direct",
         final: mainProxyTag,
+        auto_detect_interface: true,
+        default_mark: 666,
+        default_domain_resolver: "dns-direct",
         rules: [
           { action: "sniff" },
-          { protocol: "dns", action: "hijack-dns" },
+          {
+            type: "logical",
+            mode: "or",
+            rules: [{ port: 53 }, { protocol: "dns" }],
+            action: "hijack-dns",
+          },
           { protocol: "quic", action: "reject" },
           { action: "route", ip_is_private: true, outbound: "direct" },
         ],
@@ -2086,11 +2099,12 @@ createApp({
         (r) =>
           r &&
           (r.domain_suffix === ".lan" ||
-            (Array.isArray(r.domain_suffix) && r.domain_suffix.includes(".lan")))
+            (Array.isArray(r.domain_suffix) &&
+              r.domain_suffix.includes(".lan"))),
       );
       if (!hasLanRule) {
         const directSrv = sb.dns.servers.find(
-          (s) => s && (s.tag === "dns-direct" || s.tag === "direct-dns")
+          (s) => s && (s.tag === "dns-direct" || s.tag === "direct-dns"),
         );
         sb.dns.rules.unshift({
           domain_suffix: [".lan"],

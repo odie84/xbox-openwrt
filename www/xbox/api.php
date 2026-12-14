@@ -108,6 +108,7 @@ function is_socks_ready()
 
 $modes_map = [
   0 => ['bin' => 'sing-box', 'ext' => 'json', 'dir' => 'sing-box', 'file' => 'config.json'],
+  2 => ['bin' => 'sing-box-ebpf', 'ext' => 'json', 'dir' => 'sing-box', 'file' => 'config.json'],
   1 => ['bin' => 'mihomo',   'ext' => 'yaml', 'dir' => 'mihomo',   'file' => 'config.yaml'],
 ];
 
@@ -168,7 +169,7 @@ switch ($action) {
   case 'save_system_settings':
     $d = is_array($input['data'] ?? null) ? $input['data'] : [];
     $info = $modes_map[intval($d['mode'] ?? 0)] ?? $modes_map[0];
-    $allowed_nm = ['tproxy', 'tun', 'tun-auto', 'enhance', 'mixed', 'redirect'];
+    $allowed_nm = ['tproxy', 'tun', 'tun-auto', 'enhance', 'mixed', 'redirect', 'ebpf'];
     $nm = in_array($d['network_mode'] ?? '', $allowed_nm, true) ? $d['network_mode'] : 'tproxy';
 
     set_setting('bin_name', $info['bin'], $settings);
@@ -278,7 +279,7 @@ switch ($action) {
 
     set_setting('bin_name', $info['bin'], $settings);
 
-    if (!empty($d['network_mode']) && in_array($d['network_mode'], ['tproxy', 'tun', 'tun-auto', 'enhance', 'mixed', 'redirect'], true)) {
+    if (!empty($d['network_mode']) && in_array($d['network_mode'], ['tproxy', 'tun', 'tun-auto', 'enhance', 'mixed', 'redirect', 'ebpf'], true)) {
       set_setting('network_mode', $d['network_mode'], $settings);
     }
 
@@ -379,7 +380,7 @@ switch ($action) {
     $cur_ipv6 = get_setting('ipv6', $settings) ?: 'false';
 
     $dns_mode = 'Standard';
-    if ($cur_bin === 'sing-box' && file_exists("$box_dir/sing-box/config.json")) {
+    if (in_array($cur_bin, ['sing-box', 'sing-box-ebpf'], true) && file_exists("$box_dir/sing-box/config.json")) {
       $sb_raw = file_get_contents("$box_dir/sing-box/config.json");
       $dns_mode = preg_match('/"type"\s*:\s*"fakeip"|"fakeip"\s*:\s*\{/', $sb_raw) ? 'Fake-IP' : 'Redir-Host';
     } elseif ($cur_bin === 'mihomo' && file_exists("$box_dir/mihomo/config.yaml")) {
@@ -592,7 +593,12 @@ switch ($action) {
       $out = shell_exec('/etc/xbox/bin/mihomo -v 2>&1') ?: '';
       if (preg_match('/(v?[0-9]+\.[0-9]+\.[0-9a-zA-Z.-]+)/', $out, $m)) $mhVer = 'v' . ltrim(($m[1] ?? ''), 'v');
     }
-    json_out(['arch' => $arch, 'singbox' => $sbVer, 'mihomo' => $mhVer]);
+    $sbEbpfVer = '-';
+    if (is_executable('/etc/xbox/bin/sing-box-ebpf')) {
+      $out = shell_exec('/etc/xbox/bin/sing-box-ebpf version 2>&1') ?: '';
+      if (preg_match('/sing-box version ([0-9.a-zA-Z-]+)/', $out, $m)) $sbEbpfVer = 'v' . ltrim(($m[1] ?? ''), 'v');
+    }
+    json_out(['arch' => $arch, 'singbox' => $sbVer, 'mihomo' => $mhVer, 'singbox_ebpf' => $sbEbpfVer]);
     break;
 
   case 'xbox_version_info':
@@ -693,15 +699,17 @@ switch ($action) {
       return '';
     };
     json_out([
-      'singbox' => $fetchTag('SagerNet/sing-box'),
-      'mihomo'  => $fetchTag('MetaCubeX/mihomo')
+      'singbox'      => $fetchTag('SagerNet/sing-box'),
+      'mihomo'       => $fetchTag('MetaCubeX/mihomo'),
+      'singbox_ebpf' => $fetchTag('reF1nd/sing-box-releases')
     ]);
     break;
 
   case 'update_core':
     @set_time_limit(300);
     @ignore_user_abort(true);
-    $target = ($input['core'] ?? '') === 'mihomo' ? 'mihomo' : 'sing-box';
+    $inCore = $input['core'] ?? '';
+    $target = ($inCore === 'mihomo') ? 'mihomo' : (($inCore === 'sing-box-ebpf') ? 'sing-box-ebpf' : 'sing-box');
     $arch = trim(shell_exec('uname -m') ?: '');
     $map = [
       'aarch64' => 'linux-arm64',
@@ -713,7 +721,7 @@ switch ($action) {
       json_out("Arsitektur CPU tidak didukung: $arch", 'ERROR');
     }
     $plat = $map[$arch];
-    $repo = ($target === 'sing-box') ? 'SagerNet/sing-box' : 'MetaCubeX/mihomo';
+    $repo = ($target === 'sing-box') ? 'SagerNet/sing-box' : (($target === 'sing-box-ebpf') ? 'reF1nd/sing-box-releases' : 'MetaCubeX/mihomo');
     $latestPage = 'https://github.' . "com/{$repo}/releases/latest";
     $eff = trim(shell_exec('curl' . $ghCurlOpt . "-4 -kfsSL -m 20 -A 'OpenWrt-Updater' -o /dev/null -w '%{url_effective}' " . escapeshellarg($latestPage) . ' 2>/dev/null') ?: '');
     $tag = (strpos($eff, '/tag/') !== false) ? basename($eff) : '';
@@ -731,12 +739,14 @@ switch ($action) {
       }
     });
 
-    if ($target === 'sing-box') {
-      $uMusl = $verNum ? 'https://github.' . "com/SagerNet/sing-box/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}-musl.tar.gz" : '';
-      $uStd  = $verNum ? 'https://github.' . "com/SagerNet/sing-box/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}.tar.gz" : '';
-      $cmd = '(curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uMusl) . ' -o ' . $tmpDir . '/pkg.tgz || curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uStd) . ' -o ' . $tmpDir . '/pkg.tgz)'
+    if ($target === 'sing-box' || $target === 'sing-box-ebpf') {
+      $ghRepo = ($target === 'sing-box-ebpf') ? 'reF1nd/sing-box-releases' : 'SagerNet/sing-box';
+      $uMusl = $verNum ? 'https://github.' . "com/{$ghRepo}/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}-musl.tar.gz" : '';
+      $uPure = $verNum ? 'https://github.' . "com/{$ghRepo}/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}-purego.tar.gz" : '';
+      $uStd  = $verNum ? 'https://github.' . "com/{$ghRepo}/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}.tar.gz" : '';
+      $cmd = '(curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uMusl) . ' -o ' . $tmpDir . '/pkg.tgz || curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uPure) . ' -o ' . $tmpDir . '/pkg.tgz || curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uStd) . ' -o ' . $tmpDir . '/pkg.tgz)'
         . ' && tar -xzf ' . $tmpDir . '/pkg.tgz -C ' . $tmpDir
-        . ' && find ' . $tmpDir . ' -type f -name sing-box | head -n1 | while read b; do chmod +x "$b" && "$b" version >/dev/null 2>&1 && mv -f "$b" /etc/xbox/bin/sing-box; done';
+        . ' && find ' . $tmpDir . ' -type f -name sing-box | head -n1 | while read b; do chmod +x "$b" && "$b" version >/dev/null 2>&1 && mv -f "$b" /etc/xbox/bin/' . $target . '; done';
     } else {
       $u1 = 'https://github.' . "com/MetaCubeX/mihomo/releases/download/{$vTag}/mihomo-{$plat}-{$vTag}.gz";
       $cmd = "export PATH={$sys_path}; "
@@ -747,7 +757,7 @@ switch ($action) {
     exec($cmd . ' 2>&1', $out, $rc);
     shell_exec('rm -rf ' . escapeshellarg($tmpDir));
     if ($rc === 0 && is_executable('/etc/xbox/bin/' . $target)) {
-      $newV = trim(shell_exec('/etc/xbox/bin/' . $target . ($target === 'sing-box' ? ' version' : ' -v') . ' 2>&1') ?: '');
+      $newV = trim(shell_exec('/etc/xbox/bin/' . $target . (in_array($target, ['sing-box', 'sing-box-ebpf'], true) ? ' version' : ' -v') . ' 2>&1') ?: '');
       if (preg_match('/(v?[0-9]+\.[0-9]+\.[0-9a-zA-Z.-]+)/', $newV, $m)) $vTag = 'v' . ltrim(($m[1] ?? ''), 'v');
       if ($cur_bin === $target && trim(shell_exec('pidof ' . escapeshellarg($target) . ' 2>/dev/null') ?? '') !== '') {
         shell_exec("PATH={$sys_path} /etc/init.d/xbox restart </dev/null >/dev/null 2>&1 &");

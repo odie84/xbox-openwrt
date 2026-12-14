@@ -42,6 +42,8 @@ Debug() { _Log "debug" "$1"; }
 Warn()  { _Log "warn"  "$1"; }
 Error() { _Log "error" "$1"; }
 
+[ "${bin_name}" = "sing-box-ebpf" ] && network_mode="ebpf"
+
 case "${bin_name}" in
   mihomo)
     mihomo_mode=$(awk '!/^ *#/ && /mode: / { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "rule" }' "${mihomo_config}" 2>/dev/null)
@@ -55,7 +57,7 @@ case "${bin_name}" in
         ;;
     esac
     ;;
-  sing-box)
+  sing-box|sing-box-ebpf)
     sb_target="${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}"
     case "${network_mode}" in
       mixed|tun|tun-auto)
@@ -211,7 +213,7 @@ setup_routing() {
 
 resolve_fakeip_range() {
   case "${bin_name}" in
-    sing-box)
+    sing-box|sing-box-ebpf)
       _sb_cfg="${sing_config:-/etc/xbox/sing-box/config.json}"
       if grep -q '"fakeip"' "${_sb_cfg}" 2>/dev/null; then
         [ -z "${fake_ip_range}" ] && fake_ip_range=$(awk -F'"' '/"inet4_range"/{print $4; exit}' "${_sb_cfg}" 2>/dev/null)
@@ -323,9 +325,9 @@ run_bin() {
   /etc/xbox/scripts/sync_config.sh
 
   case "${bin_name}" in
-    sing-box)
-      if "${bin_path}" check -D "${box_dir}/${bin_name}" -c "${sing_config}" > "${bin_log}" 2>&1; then
-        nohup "${bin_path}" run -D "${box_dir}/${bin_name}" -c "${sing_config}" > "${bin_log}" 2>&1 &
+    sing-box|sing-box-ebpf)
+      if "${bin_path}" check -D "${box_dir}/sing-box" -c "${sing_config}" > "${bin_log}" 2>&1; then
+        nohup "${bin_path}" run -D "${box_dir}/sing-box" -c "${sing_config}" > "${bin_log}" 2>&1 &
         PID=$!
         printf '%s' "${PID}" > "${box_pid}"
         sleep 0.2
@@ -364,7 +366,7 @@ bin_alive() {
     Error "${bin_name} service is not running."
     Error "Please check ${bin_name}.log for more information."
     [ -n "$PID" ] && Error "Cleaning stale PID $PID"
-    for bin in ${bin_list:-sing-box mihomo}; do
+    for bin in ${bin_list:-sing-box sing-box-ebpf mihomo}; do
       killall -15 "${bin}" >/dev/null 2>&1 || pkill -15 "${bin}" >/dev/null 2>&1 || true
     done
     cleanup_nftables >/dev/null 2>&1 || true
@@ -391,7 +393,7 @@ get_dns_mode() {
         esac
       fi
       ;;
-    sing-box)
+    sing-box|sing-box-ebpf)
       local target_config="${sing_work_config:-${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}}"
       if [ -f "${target_config}" ]; then
         if busybox grep -Eq '"type"[[:space:]]*:[[:space:]]*"fakeip"|"fakeip"[[:space:]]*:[[:space:]]*\{' "${target_config}" 2>/dev/null; then
@@ -433,7 +435,7 @@ start_proxy() {
   Info "━━━━━━━━━━━━━━━━━━━━━━"
 
   case "${bin_name}" in
-    sing-box|mihomo)
+    sing-box|mihomo|sing-box-ebpf)
       Info "Starting service"
       ;;
     *)
@@ -459,7 +461,7 @@ stop_proxy() {
   local state_dir="${run_state:-/etc/xbox/run/state}"
   local pid_file="${box_pid:-${run_dir}/${bin_name}.pid}"
 
-  for bin in ${bin_list:-sing-box mihomo}; do
+  for bin in ${bin_list:-sing-box sing-box-ebpf mihomo}; do
     killall -15 "${bin}" >/dev/null 2>&1 || true
   done
 
@@ -474,7 +476,7 @@ stop_proxy() {
 
   if pidof "${bin_name}" >/dev/null 2>&1; then
     Warn "${bin_name} has not completely stopped; forcing termination."
-    for bin in ${bin_list:-sing-box mihomo}; do
+    for bin in ${bin_list:-sing-box sing-box-ebpf mihomo}; do
       killall -9 "${bin}" >/dev/null 2>&1 || true
     done
   fi
@@ -518,8 +520,8 @@ box_etc() {
     mihomo)
       Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}, mode: rule"
       ;;
-    sing-box)
-      Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}"
+    sing-box|sing-box-ebpf)
+      Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}, mode: rule"
       ;;
   esac
 
@@ -591,12 +593,19 @@ cleanup_nftables() {
   rm -f "${tmp_nft:-/tmp/xbox_atomic.nft}" /tmp/xbox_atomic.nft 2>/dev/null || true
 }
 
-if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "${network_mode}" = "tproxy" ] || [ "${network_mode}" = "tun" ] || [ "${network_mode}" = "tun-auto" ] || [ "${network_mode}" = "enhance" ]; then
+if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "${network_mode}" = "tproxy" ] || [ "${network_mode}" = "tun" ] || [ "${network_mode}" = "tun-auto" ] || [ "${network_mode}" = "enhance" ] || [ "${network_mode}" = "ebpf" ]; then
   case "$1" in
     enable|renew)
       if [ "$1" = "renew" ] && pidof "${bin_name}" >/dev/null 2>&1; then
-        Info "Refreshing routing and nftables rules for ${bin_name} (${network_mode})..."
-        get_dns_mode
+        if [ "${network_mode}" = "ebpf" ]; then
+          Info "Hotplug renew: restarting ${bin_name} (${network_mode}) to rebind WAN & eBPF..."
+          stop_proxy >/dev/null 2>&1 || true
+          sleep 1
+          start_proxy
+        else
+          Info "Refreshing routing and nftables rules for ${bin_name} (${network_mode})..."
+          get_dns_mode
+        fi
       else
         start_proxy
       fi
@@ -608,6 +617,10 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
       cleanup_nftables
 
       case "${network_mode}" in
+        ebpf)
+          Info "Using eBPF mode: cgroup + tcx packet_rewrite (Zero-NFT)."
+          cleanup_routing >/dev/null 2>&1 || true
+          ;;
         tproxy)
           Info "Using Tproxy: tcp + udp."
           Info "Tproxy: Creating transparent proxy rules."
@@ -659,15 +672,38 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
       bin_alive && Info "${bin_name} is connected."
       ;;
     disable)
-      probe_user_group >/dev/null 2>&1 || true
-      Warn "Cleaning up nftables transparent proxy rules."
+      get_dns_mode
+      mkdir -p "${box_run}" "${run_state}" 2>/dev/null
+      : > "${box_log}"
 
-      cleanup_routing
+      if [ -x "/usr/bin/cpustat" ]; then
+        sys_temp=$(/usr/bin/cpustat -A)
+      else
+        sys_temp=$(awk -F': ' '/model name|Processor/ {print ; exit}' /proc/cpuinfo 2>/dev/null)
+      fi
+      sys_tempx=$(printf '%s' "${sys_temp}" | tr -s ' ')
+
+      [ -z "${startup_timezone}" ] && startup_timezone=$(date +%Z)
+      [ -z "${startup_datetime}" ] && startup_datetime=$(date +"%Y-%m-%d")
+
+      Info "Timezone: ${startup_timezone:-WIB} | Date: ${startup_datetime}"
+      Info "Mode: ${network_mode} | DNS: ${dns_mode}"
+      Info "Module: ${sys_tempx}"
+      Info "━━━━━━━━━━━━━━━━━━━━━━"
+      Info "Stopping service"
+      Info "Use the kernel ${bin_path}."
+
+      probe_user_group >/dev/null 2>&1 || true
+      cleanup_routing >/dev/null 2>&1 || true
       [ -f "/etc/xbox/scripts/nft_atomic.sh" ] && . /etc/xbox/scripts/nft_atomic.sh
       cleanup_nftables
       cleanup_fw4_tun
 
-      Info "The nftables transparent proxy rules cleanup is complete."
+      if [ "${network_mode}" = "ebpf" ]; then
+        Info "Cleaning up eBPF (cgroup + tcx) attachments."
+      else
+        Info "The nftables transparent proxy rules cleanup is complete."
+      fi
       stop_proxy
       ;;
     help|-h|--help|"")

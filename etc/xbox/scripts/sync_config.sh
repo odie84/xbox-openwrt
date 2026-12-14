@@ -11,6 +11,7 @@ $getVal = function($key, $def) use ($ini) {
 };
 
 $net = strtolower($getVal("network_mode", "tproxy"));
+if ($getVal("bin_name", "") === "sing-box-ebpf") { $net = "ebpf"; }
 $redirPort = (int)$getVal("redir_port", 9797);
 $tproxyPort = (int)$getVal("tproxy_port", 9898);
 $dnsPort = (int)$getVal("mihomo_dns_port", 1053);
@@ -45,6 +46,31 @@ if (file_exists($sbFile)) {
   ];
 
 switch ($net) {
+  case "ebpf":
+    $lanIf = $getVal("lan_bridge", "br-lan");
+    $sb["inbounds"] = [
+      [
+        "type" => "ebpf",
+        "tag" => "ebpf-in",
+        "network" => ["tcp", "udp"],
+        "local" => [
+          "enabled" => true,
+          "data_plane" => "cgroup",
+          "dns_mode" => "respect_policy",
+          "ipv6" => $ipv6En,
+          "bypass_private_address" => true
+        ],
+        "shared" => [
+          "enabled" => true,
+          "data_plane" => "packet_rewrite",
+          "dns_mode" => "hijack",
+          "interface" => [$lanIf],
+          "ipv6" => $ipv6En,
+          "bypass_private_address" => true
+        ]
+      ]
+    ];
+    break;
   case "tun":
   case "tun-auto":
     $sb["inbounds"] = [$tunIn, $dnsIn];
@@ -88,6 +114,11 @@ $sb["inbounds"][] = [
 if (!isset($sb["experimental"]) || !is_array($sb["experimental"])) $sb["experimental"] = [];
   $sb["experimental"]["cache_file"] = ["enabled" => true, "store_fakeip" => true];
 
+// HTTP Clients Sing-box 1.14+
+if (!isset($sb["http_clients"]) || !is_array($sb["http_clients"]) || count($sb["http_clients"]) === 0) {
+  $sb["http_clients"] = [["tag" => "default-http"]];
+}
+
 // Route & Outbounds Sing-box 1.12+
 if (!isset($sb["route"]) || !is_array($sb["route"])) $sb["route"] = [];
   $sb["route"]["auto_detect_interface"] = true;
@@ -102,12 +133,13 @@ foreach ($sb["dns"]["servers"] ?? [] as $ds) {
   }
 }
 $sb["route"]["default_domain_resolver"] = $directDnsTag;
+$sb["route"]["default_http_client"] = $sb["http_clients"][0]["tag"] ?? "default-http";
 
 $cleanRules = array_values(array_filter($sb["route"]["rules"] ?? [], function($r) {
   return ($r["action"] ?? "") !== "sniff" && ($r["action"] ?? "") !== "hijack-dns";
 }));
 $sb["route"]["rules"] = array_merge(
-  [["action" => "sniff"], ["protocol" => "dns", "action" => "hijack-dns"]],
+  [["action" => "sniff"], ["type" => "logical", "mode" => "or", "rules" => [["port" => 53], ["protocol" => "dns"]], "action" => "hijack-dns"]],
   $cleanRules
 );
 
@@ -118,9 +150,6 @@ if (isset($sb["outbounds"]) && is_array($sb["outbounds"])) {
       $ob["routing_mark"] = 666;
       if ($t !== "direct") {
         $ob["domain_resolver"] = $directDnsTag;
-      }
-      if (in_array($t, ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls"], true)) {
-        $ob["connect_timeout"] = "10s";
       }
     }
   }
@@ -200,17 +229,18 @@ if ($dnsMode === "fake-ip") {
       $sb["route"]["default_interface"] = $wanIf;
     } else {
       $sb["route"]["auto_detect_interface"] = true;
+      unset($sb["route"]["default_interface"]);
     }
-    if (isset($sb["outbounds"]) && is_array($sb["outbounds"])) {
-      foreach ($sb["outbounds"] as &$ob) {
-        if (in_array($ob["type"] ?? "", ["vless", "vmess", "trojan", "shadowsocks", "anytls"], true)) {
-          $ob["tcp_fast_open"] = false;
-          $ob["connect_timeout"] = "15s";
-          $ob["tcp_keep_alive"] = "30s";
-          $ob["tcp_keep_alive_interval"] = "15s";
-        }
+    $orderedRoute = [];
+    foreach (["final", "auto_detect_interface", "default_interface", "default_mark", "default_domain_resolver"] as $rk) {
+      if (array_key_exists($rk, $sb["route"])) {
+        $orderedRoute[$rk] = $sb["route"][$rk];
       }
-      unset($ob);
+    }
+    foreach ($sb["route"] as $rk => $rv) {
+      if (!array_key_exists($rk, $orderedRoute)) {
+        $orderedRoute[$rk] = $rv;
+      }
     }
     file_put_contents($sbFile, json_encode($sb, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
   }

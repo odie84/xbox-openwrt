@@ -109,6 +109,7 @@ createApp({
 (function() {
   const btnUpdSb = document.getElementById('xbBtnUpdSb');
   const btnUpdMh = document.getElementById('xbBtnUpdMh');
+  const btnUpdSbEbpf = document.getElementById('xbBtnUpdSbEbpf');
   const btnSaveBypass = document.getElementById('xbBtnSaveBypass');
   const hotplugSw = document.getElementById('xbHotplugSwitch');
   const watchdogSw = document.getElementById('xbWatchdogSwitch');
@@ -116,7 +117,8 @@ createApp({
 
   const xbCoreState = {
     'sing-box': { cur: '-', lat: '', step: 'check', badgeId: 'xbLatSb', verId: 'xbVerSb', label: 'Sing-box', color: 'success' },
-    'mihomo':   { cur: '-', lat: '', step: 'check', badgeId: 'xbLatMh', verId: 'xbVerMh', label: 'Mihomo',   color: 'primary' }
+    'mihomo':        { cur: '-', lat: '', step: 'check', badgeId: 'xbLatMh',     verId: 'xbVerMh',     label: 'Mihomo',        color: 'primary' },
+    'sing-box-ebpf': { cur: '-', lat: '', step: 'check', badgeId: 'xbLatSbEbpf', verId: 'xbVerSbEbpf', label: 'Sing-box eBPF', color: 'warning' }
   };
 
   function normVer(v) {
@@ -132,6 +134,8 @@ createApp({
         xbCoreState['mihomo'].cur = r1.data.mihomo || '-';
         document.getElementById('xbVerSb').textContent = xbCoreState['sing-box'].cur;
         document.getElementById('xbVerMh').textContent = xbCoreState['mihomo'].cur;
+        xbCoreState['sing-box-ebpf'].cur = r1.data.singbox_ebpf || '-';
+        if (document.getElementById('xbVerSbEbpf')) document.getElementById('xbVerSbEbpf').textContent = xbCoreState['sing-box-ebpf'].cur;
       }
       const r2 = await fetch('api.php?action=get_bypass').then(r => r.json());
       if (r2.status === 'OK') document.getElementById('xbBypassIps').value = r2.data || '';
@@ -169,7 +173,7 @@ createApp({
 
       try {
         const res = await fetch('api.php?action=core_latest').then(r => r.json());
-        const lat = (res.status === 'OK' && res.data) ? (core === 'mihomo' ? res.data.mihomo : res.data.singbox) : '';
+        const lat = (res.status === 'OK' && res.data) ? (core === 'mihomo' ? res.data.mihomo : (core === 'sing-box-ebpf' ? res.data.singbox_ebpf : res.data.singbox)) : '';
         st.lat = lat || '';
 
         if (!st.lat) {
@@ -337,6 +341,7 @@ createApp({
       sw.disabled = false;
     }
   });
+  if (btnUpdSbEbpf) btnUpdSbEbpf.addEventListener('click', function() { handleCoreBtnClick('sing-box-ebpf', this); });
 
   loadXbSysExtras();
 })();

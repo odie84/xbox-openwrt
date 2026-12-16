@@ -66,13 +66,13 @@ if [ -d "${TMP_BAK}" ]; then
 fi
 
 rm -rf "${TMP_TAR}" "${TMP_EXT}"
-mkdir -p /etc/hotplug.d/iface /etc/xbox/run/state /etc/xbox/mihomo/rule_providers /etc/xbox/sing-box/rules
+mkdir -p /etc/hotplug.d/iface /etc/xbox/run/state /etc/xbox/mihomo/rule_providers /etc/xbox/sing-box/rules /etc/xbox/xray /etc/xbox/profiles/xray/template /etc/xbox/meow /etc/xbox/profiles/meow/template
 [ ! -f /etc/hotplug.d/iface/99-xbox ] && ln -sf /etc/xbox/scripts/hotplug /etc/hotplug.d/iface/99-xbox
 chmod +x /etc/init.d/xbox /etc/xbox/scripts/* /etc/xbox/bin/* /etc/hotplug.d/iface/99-xbox 2>/dev/null || true
 
 if [ ! -f /etc/xbox/setting.ini ]; then
   cat << 'INI' > /etc/xbox/setting.ini
-bin_list="sing-box mihomo"
+bin_list="sing-box sing-box-ebpf mihomo xray meow"
 profile_sing-box="default"
 profile_mihomo="default"
 bin_name="sing-box"

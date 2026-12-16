@@ -18,7 +18,7 @@
 
 ## Fitur Utama (X-box Classic)
 
-* **Multi Core Engine:** Mendukung **Sing-box** (`.json`), **Sing-box eBPF** (akselerasi kernel `cgroup + tcx` Zero-NFT), dan **Mihomo** (`.yaml`) lengkap dengan pembaruan biner otomatis (*Core Updater*) dan *Unified Real-Time Log Viewer*.
+* **Multi Core Engine:** Mendukung **Sing-box** (`.json`), **Sing-box eBPF** (akselerasi kernel `cgroup + tcx` Zero-NFT), **Mihomo** (`.yaml`), **Xray-core** (`.json` dengan VLESS Reality & XHTTP), dan **Meow** (`.yaml` mesin Rust ultra-ringan kompatibel Mihomo) lengkap dengan pembaruan biner otomatis (*Core Updater*) dan *Unified Real-Time Log Viewer*.
 * **Multi Network & DNS Mode:** Mendukung mode akselerasi **`eBPF` (`cgroup + tcx` Zero-NFT)**, `TProxy`, `TUN`, `Enhance` (Redirect + TProxy), `Mixed` (Redirect + TUN), dan `Redirect` dengan mode DNS `Redir-Host` maupun `Fake-IP`.
 * **Built-in Config & Subscription Converter:** Mengonversi link `vmess://`, `vless://` (termasuk Reality), `trojan://`, `ss://`, `hysteria2://`, `tuic://`, serta transport `ws`, `grpc`, `httpupgrade`, Base64, dan URL *subscription* menjadi konfigurasi penuh dengan fitur *Custom Tag*, *Custom SNI Wildcard*, serta pemisahan rute **Google** & **Region**.
 * **Two-Way Rule-Set Converter (`.srs` &harr; `.mrs`):** Konversi dua arah antara format biner rule-set Sing-box dan Mihomo langsung dari antarmuka web.
@@ -95,8 +95,13 @@ Proyek **X-box OpenWrt** dapat berjalan berkat karya dan kontribusi luar biasa d
 
 * **[SagerNet (sing-box)](https://github.com)** — Mesin inti (*core*) universal proxy platform Sing-box.
 * **[MetaCubeX (Mihomo)](https://github.com)** — Mesin inti (*core*) Mihomo (Clash.Meta).
+* **[XTLS (Xray-core)](https://github.com)** — Mesin inti (*core*) Xray-core dengan dukungan VLESS Reality & XHTTP.
+* **[mrFrok (meow-openwrt)](https://github.com)** — Mesin inti (*core*) Meow berbasis Rust yang kompatibel YAML Mihomo & hemat RAM.
 * **[reF1nd (sing-box-releases)](https://github.com)** — Penyedia build biner **Sing-box eBPF** dengan akselerasi kernel `cgroup` + `tcx` (*Zero-NFT*).
 * **[malikshi](https://github.com)** — Penyedia *rule-set* biner (`.srs` & `.mrs`) untuk domain dan IP regional Indonesia.
 * **[haishanh (Yacd)](https://github.com)** & **[MetaCubeX (metacubexd)](https://github.com)** — Antarmuka dashboard panel kontrol koneksi dan pemilih node.
 * **[OpenWrt Project](https://openwrt.org)** — Sistem operasi router sumber terbuka berbasis Linux.
 * **[Bootstrap](https://getbootstrap.com)**, **[Vue.js](https://vuejs.org)**, & **[Ace Editor](https://c9.io)** — Pustaka antarmuka web responsif dan penyunting kode konfigurasi.
+
+## Credits & Acknowledgements
+* **[dharak36/xray-onering](https://github.com)** — Xray-core custom build dengan dukungan injeksi SNI `onering` untuk CDN tunneling.

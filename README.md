@@ -8,10 +8,10 @@
 
 | Fitur | X-box Classic (Aktif) | X-box Bento (Arsip / Legacy) |
 | :--- | :--- | :--- |
-| **Status Pengembangan** | **Aktif (v0.1.1-r6)** | Diarsipkan (Tidak ada pembaruan baru) |
+| **Status Pengembangan** | **Aktif (v0.1.1-r7)** | Diarsipkan (Tidak ada pembaruan baru) |
 | **Direktori Web** | `/www/xbox/` | `/www/xbox-bento/` |
 | **Alamat Akses** | `http://<IP-Router>/xbox/` | `http://<IP-Router>/xbox-bento/` |
-| **Tag Rilis GitHub** | `xbox-0.1.1-r6` | `xbox-bento-0.1.0-r2` |
+| **Tag Rilis GitHub** | `xbox-0.1.1-r7` | `xbox-bento-0.1.0-r2` |
 | **Inti Proxy** | Sing-box & Mihomo | Sing-box & Mihomo |
 
 ---
@@ -60,7 +60,7 @@ Unduh file `.ipk` atau `.apk` dari halaman [GitHub Releases](https://github.com)
   ```
 * **Via `apk` (`.apk`):**
   ```sh
-  apk add --allow-untrusted /tmp/xbox-0.1.1-r6_p5-r0.apk
+  apk add --allow-untrusted /tmp/xbox-0.1.1-r7_p5-r0.apk
   ```
 
 Setelah instalasi selesai, buka browser dan akses:

@@ -1,0 +1,81 @@
+bind-address: "*"
+mixed-port: 7890
+tproxy-port: 9898
+redir-port: 9797
+allow-lan: true
+mode: rule
+log-level: error
+unified-delay: true
+tcp-concurrent: true
+routing-mark: 666
+external-controller: 0.0.0.0:9090
+external-ui: ui
+
+dns:
+  enable: true
+  listen: 0.0.0.0:1053
+  enhanced-mode: redir-host
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - "1.1.1.1"
+    - "8.8.8.8"
+
+tun:
+  enable: false
+  device: tun0
+  stack: lwip
+  inet4-address:
+    - 172.19.0.1/30
+  mtu: 1420
+  auto-route: false
+  dns-hijack:
+    - any:53
+    - tcp://any:53
+
+sniffer:
+  enable: true
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports: [80]
+      override-destination: true
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443, 8443]
+
+proxies: []
+
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - DIRECT
+
+rule-providers:
+  ads:
+    type: file
+    behavior: domain
+    format: mrs
+    path: /etc/xbox/meow/rule_providers/geosite-category-ads-all.mrs
+  indo:
+    type: file
+    behavior: domain
+    format: mrs
+    path: /etc/xbox/meow/rule_providers/geosite-rule-indo.mrs
+  geoip-id:
+    type: file
+    behavior: ipcidr
+    format: mrs
+    path: /etc/xbox/meow/rule_providers/geoip-id.mrs
+
+rules:
+  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT
+  - RULE-SET,ads,REJECT
+  - RULE-SET,indo,DIRECT
+  - DOMAIN-SUFFIX,id,DIRECT
+  - RULE-SET,geoip-id,DIRECT,no-resolve
+  - MATCH,Proxy

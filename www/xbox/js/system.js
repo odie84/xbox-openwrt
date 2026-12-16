@@ -110,6 +110,8 @@ createApp({
   const btnUpdSb = document.getElementById('xbBtnUpdSb');
   const btnUpdMh = document.getElementById('xbBtnUpdMh');
   const btnUpdSbEbpf = document.getElementById('xbBtnUpdSbEbpf');
+  const btnUpdXray = document.getElementById('xbBtnUpdXray');
+  const btnUpdMeow = document.getElementById('xbBtnUpdMeow');
   const btnSaveBypass = document.getElementById('xbBtnSaveBypass');
   const hotplugSw = document.getElementById('xbHotplugSwitch');
   const watchdogSw = document.getElementById('xbWatchdogSwitch');
@@ -118,7 +120,10 @@ createApp({
   const xbCoreState = {
     'sing-box': { cur: '-', lat: '', step: 'check', badgeId: 'xbLatSb', verId: 'xbVerSb', label: 'Sing-box', color: 'success' },
     'mihomo':        { cur: '-', lat: '', step: 'check', badgeId: 'xbLatMh',     verId: 'xbVerMh',     label: 'Mihomo',        color: 'primary' },
-    'sing-box-ebpf': { cur: '-', lat: '', step: 'check', badgeId: 'xbLatSbEbpf', verId: 'xbVerSbEbpf', label: 'Sing-box eBPF', color: 'warning' }
+    'sing-box-ebpf': { cur: '-', lat: '', step: 'check', badgeId: 'xbLatSbEbpf', verId: 'xbVerSbEbpf', label: 'eBPF', color: 'warning' },
+    'xray':          { cur: '-', lat: '', step: 'check', badgeId: 'xbLatXray',   verId: 'xbVerXray',   label: 'Xray',     color: 'info' },
+    'meow':          { cur: '-', lat: '', step: 'check', badgeId: 'xbLatMeow',   verId: 'xbVerMeow',   label: 'Meow',   color: 'secondary' },
+    'xray-onering':  { cur: '-', lat: '', step: 'check', badgeId: 'xbLatOnering', verId: 'xbVerOnering', label: 'Onering', color: 'danger' }
   };
 
   function normVer(v) {
@@ -136,6 +141,12 @@ createApp({
         document.getElementById('xbVerMh').textContent = xbCoreState['mihomo'].cur;
         xbCoreState['sing-box-ebpf'].cur = r1.data.singbox_ebpf || '-';
         if (document.getElementById('xbVerSbEbpf')) document.getElementById('xbVerSbEbpf').textContent = xbCoreState['sing-box-ebpf'].cur;
+        xbCoreState['xray'].cur = r1.data.xray || '-';
+        if (document.getElementById('xbVerXray')) document.getElementById('xbVerXray').textContent = xbCoreState['xray'].cur;
+        xbCoreState['meow'].cur = r1.data.meow || '-';
+        xbCoreState['xray-onering'].cur = r1.data.xray_onering || '-';
+        if (document.getElementById('xbVerOnering')) document.getElementById('xbVerOnering').textContent = xbCoreState['xray-onering'].cur;
+        if (document.getElementById('xbVerMeow')) document.getElementById('xbVerMeow').textContent = xbCoreState['meow'].cur;
       }
       const r2 = await fetch('api.php?action=get_bypass').then(r => r.json());
       if (r2.status === 'OK') document.getElementById('xbBypassIps').value = r2.data || '';
@@ -173,7 +184,7 @@ createApp({
 
       try {
         const res = await fetch('api.php?action=core_latest').then(r => r.json());
-        const lat = (res.status === 'OK' && res.data) ? (core === 'mihomo' ? res.data.mihomo : (core === 'sing-box-ebpf' ? res.data.singbox_ebpf : res.data.singbox)) : '';
+        const lat = (res.status === 'OK' && res.data) ? (core === 'mihomo' ? res.data.mihomo : (core === 'sing-box-ebpf' ? res.data.singbox_ebpf : (core === 'xray' ? res.data.xray : (core === 'meow' ? res.data.meow : (core === 'xray-onering' ? res.data.xray_onering : res.data.singbox))))) : '';
         st.lat = lat || '';
 
         if (!st.lat) {
@@ -238,6 +249,19 @@ createApp({
 
     // TAHAP 2: Jalankan proses update saat tombol berubah menjadi "Update Sing-box / Mihomo"
     if (st.step === 'update') {
+      if (core === 'xray-onering') {
+        const ok = (typeof Swal !== 'undefined')
+          ? (await Swal.fire({
+              title: 'Update Xray Onering?',
+              text: 'Biner lama akan dicadangkan ke xray-onering.bak sebelum diperbarui ke ' + (st.lat || 'versi terbaru') + '.',
+              icon: 'question',
+              showCancelButton: true,
+              confirmButtonText: 'Ya, Download & Pasang',
+              cancelButtonText: 'Batal'
+            })).isConfirmed
+          : confirm('Download & pasang update Xray Onering ke ' + (st.lat || 'versi terbaru') + '?');
+        if (!ok) return;
+      }
       if (window.Swal) {
         const ask = await Swal.fire({
           title: 'Update ' + st.label + '?',
@@ -285,6 +309,8 @@ createApp({
 
   btnUpdSb.addEventListener('click', function() { handleCoreBtnClick('sing-box', this); });
   btnUpdMh.addEventListener('click', function() { handleCoreBtnClick('mihomo', this); });
+  const btnUpdOr = document.getElementById('xbBtnUpdOnering');
+  if (btnUpdOr) btnUpdOr.addEventListener('click', function() { handleCoreBtnClick('xray-onering', this); });
 
   btnSaveBypass.addEventListener('click', async function() {
     const btn = this, orig = btn.innerHTML;
@@ -342,6 +368,8 @@ createApp({
     }
   });
   if (btnUpdSbEbpf) btnUpdSbEbpf.addEventListener('click', function() { handleCoreBtnClick('sing-box-ebpf', this); });
+  if (btnUpdXray) btnUpdXray.addEventListener('click', function() { handleCoreBtnClick('xray', this); });
+  if (btnUpdMeow) btnUpdMeow.addEventListener('click', function() { handleCoreBtnClick('meow', this); });
 
   loadXbSysExtras();
 })();

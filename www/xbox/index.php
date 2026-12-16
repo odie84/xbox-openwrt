@@ -40,20 +40,20 @@ check_session();
                   </div>
                   <div class="col-6 col-sm-3">
                     <label class="form-label small text-muted mb-1">Network Mode</label>
-                    <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true || Number(config.mode) === 2" required>
+                    <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true || Number(config.mode) === 1" required>
                       <option value="redirect">Redirect</option>
                       <option value="tproxy">TProxy</option>
-                      <option value="ebpf" v-if="Number(config.mode) === 2">eBPF (Zero-NFT)</option>
+                      <option value="ebpf" v-if="Number(config.mode) === 1">eBPF (Zero-NFT)</option>
                       <option value="tun">TUN (Policy)</option>
-                    <option value="tun-auto">TUN (Auto-Route)</option>
+                      <option value="tun-auto">TUN (Auto-Route)</option>
                       <option value="enhance">Enhance</option>
                       <option value="mixed">Mixed</option>
                     </select>
                   </div>
                   <div class="col-6 col-sm-3">
                     <label class="form-label small text-muted mb-1">DNS Mode</label>
-                    <select class="form-select form-select-sm" v-model="config.dns_mode" :disabled="status === true" required>
-                      <option value="fake-ip">Fake-IP</option>
+                    <select class="form-select form-select-sm" v-model="config.dns_mode" :disabled="status === true || Number(config.mode) === 3 || Number(config.mode) === 4" required>
+                      <option value="fake-ip" v-if="Number(config.mode) !== 3 && Number(config.mode) !== 4">Fake-IP</option>
                       <option value="redir-host">Redir-Host</option>
                     </select>
                   </div>
@@ -87,6 +87,9 @@ check_session();
                     <span>Status: </span>
                     <span :class="{ 'text-secondary': connection === 0, 'text-warning': connection === 1, 'text-success': connection === 2, 'text-danger': connection === 3 }">{{ connectionText }}</span>
                     <span class="text-secondary" v-if="connection === 2">{{ connectedTime }}</span>
+                  </div>
+                  <div class="pb-1" v-if="connection === 2">
+                    <span>Core RAM: </span><span :class="ramColor" class="fw-semibold">{{ ram_usage }}</span>
                   </div>
                   <div class="pb-1">
                     <span>WAN IP: </span><span class="text-secondary">{{ wan_ip }} {{ wan_country }}</span>
@@ -136,10 +139,13 @@ check_session();
                 </div>
                 <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
                   <select id="logSelect" class="form-select form-select-sm w-auto" style="min-width: 0; max-width: 62%;">
-                    <option value="runs" selected>Service Log (runs.log)</option>
-                    <option value="sing-box-ebpf">Sing-box eBPF (sing-box-ebpf.log)</option>
-                    <option value="sing-box">Sing-box Core (sing-box.log)</option>
-                    <option value="mihomo">Mihomo Core (mihomo.log)</option>
+                    <option value="runs" selected>Service Log</option>
+                    <option value="sing-box">Sing-box Core</option>
+                    <option value="sing-box-ebpf">Sing-box-ebpf Core</option>
+                    <option value="mihomo">Mihomo Core</option>
+                    <option value="xray">Xray Core</option>
+                    <option value="xray-onering">Xray-Onering Core</option>
+                    <option value="meow">Meow Core</option>
                   </select>
                   <div class="btn-group btn-group-sm flex-shrink-0">
                     <button type="button" id="btnRefresh" class="btn btn-outline-secondary" title="Refresh"><i class="fa fa-refresh me-1"></i>Refresh</button>

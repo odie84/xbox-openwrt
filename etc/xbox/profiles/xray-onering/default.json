@@ -1,0 +1,281 @@
+{
+    "log": {
+        "loglevel": "none"
+    },
+    "dns": {
+        "tag": "dns-internal",
+        "queryStrategy": "UseIPv4",
+        "servers": [
+            {
+                "address": "223.5.5.5",
+                "domains": [
+                    "ctn1.xmd.my.id",
+                    "bgn1.xmd.my.id",
+                    "lwb1.xmd.my.id"
+                ],
+                "skipFallback": true
+            },
+            "1.1.1.1",
+            "8.8.8.8"
+        ]
+    },
+    "inbounds": [
+        {
+            "tag": "tproxy-in",
+            "port": 9898,
+            "protocol": "dokodemo-door",
+            "settings": {
+                "network": "tcp,udp",
+                "followRedirect": true
+            },
+            "sniffing": {
+                "enabled": true,
+                "destOverride": [
+                    "http",
+                    "tls",
+                    "quic"
+                ]
+            },
+            "streamSettings": {
+                "sockopt": {
+                    "tproxy": "tproxy"
+                }
+            }
+        },
+        {
+            "tag": "dns-in",
+            "port": 1053,
+            "protocol": "dokodemo-door",
+            "settings": {
+                "address": "1.1.1.1",
+                "port": 53,
+                "network": "tcp,udp"
+            }
+        }
+    ],
+    "outbounds": [
+        {
+            "tag": "VLESS-f548ba0e",
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "ctn1.xmd.my.id",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": "afee5cf6-44cd-4789-9408-c53706796fee",
+                                "encryption": "none"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "streamSettings": {
+                "sockopt": {
+                    "mark": 666
+                },
+                "network": "ws",
+                "wsSettings": {
+                    "path": "/vless-ws",
+                    "host": "ctn1.xmd.my.id"
+                },
+                "security": "tls",
+                "tlsSettings": {
+                    "serverName": "ctn1.xmd.my.id",
+                    "allowInsecure": false,
+                    "fingerprint": "chrome",
+                    "alpn": [
+                        "http/1.1"
+                    ]
+                }
+            }
+        },
+        {
+            "tag": "VLESS-d2a3a6e2",
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "bgn1.xmd.my.id",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": "86a64b02-709d-444f-b1df-795417c877be",
+                                "encryption": "none"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "streamSettings": {
+                "sockopt": {
+                    "mark": 666
+                },
+                "network": "ws",
+                "wsSettings": {
+                    "path": "/vless-ws",
+                    "host": "bgn1.xmd.my.id"
+                },
+                "security": "tls",
+                "tlsSettings": {
+                    "serverName": "bgn1.xmd.my.id",
+                    "allowInsecure": false,
+                    "fingerprint": "chrome",
+                    "alpn": [
+                        "http/1.1"
+                    ]
+                }
+            }
+        },
+        {
+            "tag": "VLESS-0735fc4a",
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "lwb1.xmd.my.id",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": "58bd7a47-0fdb-4a80-b27f-27aa55e460f4",
+                                "encryption": "none"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "streamSettings": {
+                "sockopt": {
+                    "mark": 666
+                },
+                "network": "ws",
+                "wsSettings": {
+                    "path": "/vless-ws",
+                    "host": "lwb1.xmd.my.id"
+                },
+                "security": "tls",
+                "tlsSettings": {
+                    "serverName": "lwb1.xmd.my.id",
+                    "allowInsecure": false,
+                    "fingerprint": "chrome",
+                    "alpn": [
+                        "http/1.1"
+                    ]
+                }
+            }
+        },
+        {
+            "tag": "direct",
+            "protocol": "freedom",
+            "streamSettings": {
+                "sockopt": {
+                    "mark": 666
+                }
+            }
+        },
+        {
+            "tag": "block",
+            "protocol": "blackhole"
+        },
+        {
+            "tag": "dns-out",
+            "protocol": "dns"
+        }
+    ],
+    "routing": {
+        "domainStrategy": "IPIfNonMatch",
+        "rules": [
+            {
+                "type": "field",
+                "inboundTag": [
+                    "dns-in"
+                ],
+                "outboundTag": "dns-out"
+            },
+            {
+                "type": "field",
+                "inboundTag": [
+                    "dns-internal"
+                ],
+                "ip": [
+                    "223.5.5.5"
+                ],
+                "outboundTag": "direct"
+            },
+            {
+                "type": "field",
+                "inboundTag": [
+                    "dns-internal"
+                ],
+                "balancerTag": "proxy-balancer"
+            },
+            {
+                "type": "field",
+                "domain": [
+                    "geosite:category-ads-all",
+                    "domain:byteoversea.com",
+                    "domain:yahoo.com",
+                    "domain:getsentry.com",
+                    "domain:sentry.io",
+                    "domain:yandex.ru",
+                    "domain:yandex.net",
+                    "domain:miui.com",
+                    "domain:doubleclick.net",
+                    "domain:googlesyndication.com",
+                    "domain:googleadservices.com",
+                    "domain:https://google.com",
+                    "domain:hotjar.com",
+                    "domain:clarity.ms",
+                    "domain:taboola.com",
+                    "domain:outbrain.com",
+                    "domain:scorecardresearch.com",
+                    "domain:criteo.com"
+                ],
+                "outboundTag": "block"
+            },
+            {
+                "type": "field",
+                "ip": [
+                    "geoip:private"
+                ],
+                "outboundTag": "direct"
+            },
+            {
+                "type": "field",
+                "domain": [
+                    "geosite:geolocation-cn"
+                ],
+                "outboundTag": "direct"
+            },
+            {
+                "type": "field",
+                "network": "tcp,udp",
+                "balancerTag": "proxy-balancer"
+            }
+        ],
+        "balancers": [
+            {
+                "tag": "proxy-balancer",
+                "selector": [
+                    "VLESS-f548ba0e",
+                    "VLESS-d2a3a6e2",
+                    "VLESS-0735fc4a"
+                ],
+                "strategy": {
+                    "type": "leastPing"
+                },
+                "fallbackTag": "VLESS-f548ba0e"
+            }
+        ]
+    },
+    "observatory": {
+        "subjectSelector": [
+            "VLESS-f548ba0e",
+            "VLESS-d2a3a6e2",
+            "VLESS-0735fc4a"
+        ],
+        "probeUrl": "http://gstatic.com",
+        "probeInterval": "30s"
+    }
+}

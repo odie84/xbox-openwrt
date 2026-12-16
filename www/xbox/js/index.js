@@ -52,6 +52,7 @@ createApp({
       },
       quic_status: "-",
       ip_stack: "-",
+      ram_usage: "-",
       config: {
         mode: 0,
         network_mode: "tproxy",
@@ -63,8 +64,11 @@ createApp({
           profile: "",
           modes: [
             { value: 0, name: "sing-box" },
-            { value: 1, name: "mihomo" },
-            { value: 2, name: "sing-box-ebpf" },
+            { value: 1, name: "sing-box-ebpf" },
+            { value: 2, name: "mihomo" },
+            { value: 3, name: "xray" },
+            { value: 4, name: "xray-onering" },
+            { value: 5, name: "meow" },
           ],
         },
       },
@@ -114,8 +118,25 @@ createApp({
       if (this.pingMs < 350) return "text-warning";
       return "text-danger";
     },
+    ramColor() {
+      if (!this.status || !this.ram_usage || this.ram_usage === "-")
+        return "text-secondary";
+      const val = parseFloat(this.ram_usage);
+      if (isNaN(val)) return "text-secondary";
+      if (val < 50) return "text-success";
+      if (val < 100) return "text-warning";
+      return "text-danger";
+    },
     activeCoreName() {
-      return Number(this.config.mode) === 1 ? "mihomo" : "sing-box";
+      const m = {
+        0: "sing-box",
+        1: "sing-box-ebpf",
+        2: "mihomo",
+        3: "xray",
+        4: "xray-onering",
+        5: "meow",
+      };
+      return m[Number(this.config.mode)] || "sing-box";
     },
     formattedCoreLog() {
       return this.formatLogLines(this.coreLog, "Belum ada log core...");
@@ -129,14 +150,27 @@ createApp({
   },
   watch: {
     "config.mode"(mode) {
+      if (Number(mode) === 3 || Number(mode) === 4) { this.config.dns_mode = "redir-host"; }
       if (this.isInitialLoad) return;
       this.isSyncingMode = true;
       this.getProfiles(mode)
         .then(() => this.getCoreLog())
         .then(() => this.applyConfig())
         .then(() => {
-          const coreName = Number(mode) === 1 ? "Mihomo" : (Number(mode) === 2 ? "Sing-Box eBPF" : "Sing-Box");
-          if (Number(mode) === 2) { this.config.network_mode = "ebpf"; } else if (this.config.network_mode === "ebpf") { this.config.network_mode = "tproxy"; }
+          const nameMap = {
+            0: "Sing-Box",
+            1: "Sing-Box eBPF",
+            2: "Mihomo",
+            3: "Xray-core",
+            4: "Xray-Onering",
+            5: "Meow (Rust)",
+          };
+          const coreName = nameMap[Number(mode)] || "Sing-Box";
+          if (Number(mode) === 1) {
+            this.config.network_mode = "ebpf";
+          } else if (this.config.network_mode === "ebpf") {
+            this.config.network_mode = "tproxy";
+          }
           this.showToast("Core: " + coreName, "info");
         })
         .finally(() => {
@@ -361,6 +395,7 @@ createApp({
         if (d.dns_mode) this.dns_mode = d.dns_mode;
         if (d.quic) this.quic_status = d.quic;
         if (d.ip_stack) this.ip_stack = d.ip_stack;
+        if (d.ram_usage) this.ram_usage = d.ram_usage;
         if (parseFloat(d.connected) > 0) {
           this.connected.timestamp = d.connected;
           this.updateConnectedTime();
@@ -558,12 +593,16 @@ createApp({
         const mode = Number(res.tunnel.mode) || 0;
         this.config.mode = mode;
         if (res.network_mode) this.config.network_mode = res.network_mode;
-        if (res.dns_mode) this.config.dns_mode = res.dns_mode;
+        if (Number(this.config.mode) === 3 || Number(this.config.mode) === 4) { this.config.dns_mode = "redir-host"; } else if (res.dns_mode) { this.config.dns_mode = res.dns_mode; }
         else if (res.tunnel && res.tunnel.network_mode)
           this.config.network_mode = res.tunnel.network_mode;
         const coreMap = {
           0: "sing-box",
-          1: "mihomo",
+          1: "sing-box-ebpf",
+          2: "mihomo",
+          3: "xray",
+          4: "xray-onering",
+          5: "meow",
         };
         const activeKey = coreMap[mode] || "sing-box";
         if (res.tunnel.profile && res.tunnel.profile[activeKey]) {

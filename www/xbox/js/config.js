@@ -40,7 +40,11 @@ createApp({
         profiles: [],
         modes: [
           { value: 0, name: "sing-box", ext: "json" },
-          { value: 1, name: "mihomo", ext: "yaml" },
+          { value: 1, name: "sing-box-ebpf", ext: "json" },
+          { value: 2, name: "mihomo", ext: "yaml" },
+          { value: 3, name: "xray", ext: "json" },
+          { value: 4, name: "xray-onering", ext: "json" },
+          { value: 5, name: "meow", ext: "yaml" },
         ],
       },
     };
@@ -73,7 +77,11 @@ createApp({
       if (this.isInitialLoad) return;
       const coreMap = {
         0: "sing-box",
-        1: "mihomo",
+        1: "sing-box-ebpf",
+        2: "mihomo",
+        3: "xray",
+        4: "xray-onering",
+        5: "meow",
       };
       const activeKey = coreMap[Number(newMode)] || "sing-box";
       this.getProfiles(newMode);
@@ -287,9 +295,13 @@ createApp({
         this.sys.mihomo_dns_forward = t.mihomo_dns_forward !== false;
         this.sys.block_doh = !!t.block_doh;
         const coreMap = {
-          0: "sing-box",
-          1: "mihomo",
-        };
+        0: "sing-box",
+        1: "sing-box-ebpf",
+        2: "mihomo",
+        3: "xray",
+        4: "xray-onering",
+        5: "meow",
+      };
         const activeKey = coreMap[Number(t.mode)] || "sing-box";
         this.getProfiles(t.mode);
         if (t.profile && t.profile[activeKey]) {

@@ -14,7 +14,10 @@ $log_files = [
   'runs' => '/etc/xbox/run/runs.log',
   'sing-box' => '/etc/xbox/run/sing-box.log',
   'sing-box-ebpf' => '/etc/xbox/run/sing-box-ebpf.log',
-  'mihomo' => '/etc/xbox/run/mihomo.log'
+  'mihomo' => '/etc/xbox/run/mihomo.log',
+  'xray' => '/etc/xbox/run/xray.log',
+  'meow' => '/etc/xbox/run/meow.log',
+  'xray-onering' => '/etc/xbox/run/xray-onering.log'
 ];
 
 if (isset($_GET['ajax'])) {
@@ -63,6 +66,9 @@ if (isset($_GET['ajax'])) {
                   <option value="runs">Service Log (runs.log)</option>
                   <option value="sing-box" <?= ($active_core === "sing-box") ? "selected" : "" ?>>Sing-box Core (sing-box.log)</option>
                   <option value="mihomo" <?= ($active_core === "mihomo") ? "selected" : "" ?>>Mihomo Core (mihomo.log)</option>
+                  <option value="xray" <?= ($active_core === "xray") ? "selected" : "" ?>>Xray Core (xray.log)</option>
+                  <option value="xray-onering" <?= ($active_core === "xray-onering") ? "selected" : "" ?>>Xray Onering (xray-onering.log)</option>
+                  <option value="meow" <?= ($active_core === "meow") ? "selected" : "" ?>>Meow Core (meow.log)</option>
                 </select>
                 <div class="form-check form-switch mb-0">
                   <input class="form-check-input" type="checkbox" id="autoRefreshLog" checked>

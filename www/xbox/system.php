@@ -44,24 +44,55 @@ check_session();
                           <span>Sing-box eBPF: <strong id="xbVerSbEbpf">Mengecek...</strong></span>
                           <span id="xbLatSbEbpf" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                         </div>
-                        <div class="d-flex justify-content-between align-items-center py-1 gap-2">
+                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
                           <span>Mihomo: <strong id="xbVerMh">Mengecek...</strong></span>
                           <span id="xbLatMh" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                         </div>
+                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
+                          <span>Xray-core: <strong id="xbVerXray">Mengecek...</strong></span>
+                          <span id="xbLatXray" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-1 gap-2">
+                          <span>Meow (Rust): <strong id="xbVerMeow">Mengecek...</strong></span>
+                          <span id="xbLatMeow" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center py-1 border-top gap-2">
+                          <span>Xray Onering: <strong id="xbVerOnering">Mengecek...</strong></span>
+                          <span id="xbLatOnering" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
+                        </div>
                       </div>
                     </div>
-                    <div class="d-flex flex-column gap-2">
-                      <div class="d-flex gap-2">
-                        <button type="button" id="xbBtnUpdSb" class="btn btn-outline-success btn-sm w-100 fw-semibold">
+                    <div class="row g-2">
+                      <div class="col-6">
+                        <button type="button" id="xbBtnUpdSb" class="btn btn-outline-success btn-sm w-100 fw-semibold text-nowrap">
                           <i class="fa fa-search me-1"></i> Cek Sing-box
                         </button>
-                        <button type="button" id="xbBtnUpdMh" class="btn btn-outline-primary btn-sm w-100 fw-semibold">
+                      </div>
+                      <div class="col-6">
+                        <button type="button" id="xbBtnUpdMh" class="btn btn-outline-primary btn-sm w-100 fw-semibold text-nowrap">
                           <i class="fa fa-search me-1"></i> Cek Mihomo
                         </button>
                       </div>
-                      <button type="button" id="xbBtnUpdSbEbpf" class="btn btn-outline-warning btn-sm w-100 fw-semibold">
-                        <i class="fa fa-bolt me-1"></i> Cek Update Sing-box eBPF
-                      </button>
+                      <div class="col-6">
+                        <button type="button" id="xbBtnUpdSbEbpf" class="btn btn-outline-warning btn-sm w-100 fw-semibold text-nowrap">
+                          <i class="fa fa-search me-1"></i> Cek SB-eBPF
+                        </button>
+                      </div>
+                      <div class="col-6">
+                        <button type="button" id="xbBtnUpdXray" class="btn btn-outline-info btn-sm w-100 fw-semibold text-nowrap">
+                          <i class="fa fa-search me-1"></i> Cek Xray
+                        </button>
+                      </div>
+                      <div class="col-12">
+                        <div class="d-flex gap-2">
+                        <button type="button" id="xbBtnUpdMeow" class="btn btn-outline-secondary btn-sm w-100 fw-semibold text-nowrap">
+                          <i class="fa fa-search me-1"></i> Cek Meow (Rust)
+                        </button>
+                        <button type="button" id="xbBtnUpdOnering" class="btn btn-outline-danger btn-sm w-100 fw-semibold text-nowrap">
+                          <i class="fa fa-search me-1"></i> Cek Onering
+                        </button>
+                      </div>
+                      </div>
                     </div>
                   </div>
                 </div>

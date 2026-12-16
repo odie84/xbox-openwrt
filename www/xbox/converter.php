@@ -55,9 +55,12 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
               <div class="row g-2 mb-3" v-if="!isInputJson">
                 <div class="col-6 col-md-3">
                   <label class="form-label small text-muted mb-1">Target Core</label>
-                  <select class="form-select form-select-sm" v-model="targetCore">
+                  <select class="form-select form-select-sm" v-model="targetCore" @change="onTargetCoreChange">
                     <option value="sing-box">Sing-box (.json)</option>
                     <option value="mihomo">Mihomo (.yaml)</option>
+                    <option value="xray">Xray (.json)</option>
+                    <option value="xray-onering">Xray-Onering (.json)</option>
+                    <option value="meow">Meow Rust (.yaml)</option>
                   </select>
                 </div>
                 <div class="col-6 col-md-3">
@@ -74,9 +77,9 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
                 <div class="col-6 col-md-3">
                   <label class="form-label small text-muted mb-1">Output Mode</label>
                   <select class="form-select form-select-sm" v-model="outputMode">
-                    <option value="full">Full Config (Ringan)</option>
-                    <option value="rules">Full Config + Rules (Ads + Indo)</option>
-                    <option value="multidns">Full Config Multi-DNS (Hosts + Region)</option>
+                    <option value="full">Full Config</option>
+                    <option value="rules">Full Config Rules</option>
+                    <option value="multidns">Full Config Multi-DNS</option>
                     <option value="outbound">Outbounds / Proxies Only</option>
                   </select>
                 </div>
@@ -109,7 +112,7 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
                       <label class="form-check-label small text-muted" for="syncSniHostSwitch">Wildcard</label>
                     </div>
                   </div>
-                  <input type="text" class="form-control form-control-sm" v-model="customSniName" :disabled="!enableCustomSni" placeholder="Contoh: https://domain.com">
+                  <input type="text" class="form-control form-control-sm" :class="{ 'border-warning': (targetCore === 'xray-onering' || enableOnering) && !customSniName.trim() }" v-model="customSniName" :disabled="!enableCustomSni" placeholder="Contoh: support.zoom.us">
                 </div>
               </div>
 
@@ -148,12 +151,12 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
               <div class="row g-2 pt-2 mb-2 align-items-end">
                 <div class="col-md-5">
                   <label class="form-label small fw-semibold mb-1">
-                    <i class="fa fa-folder-open me-1 text-primary"></i>Edit / Hapus Profil ({{ targetCore === 'mihomo' ? 'Mihomo' : 'Sing-box' }})
+                    <i class="fa fa-folder-open me-1 text-primary"></i>Edit / Hapus Profil ({{ targetCore === 'mihomo' ? 'Mihomo' : (targetCore === 'meow' ? 'Meow (Rust)' : (targetCore === 'xray' ? 'Xray-core' : (targetCore === 'xray-onering' ? 'Xray Onering' : 'Sing-box'))) }})
                   </label>
                   <div class="input-group input-group-sm">
                     <select class="form-select" v-model="selectedExistingProfile" @change="loadProfileToEditor">
                       <option value="" disabled v-if="existingProfiles.length === 0">-- Belum ada profil --</option>
-                      <option v-for="p in existingProfiles" :key="p" :value="p">{{ p }}.{{ targetCore === 'mihomo' ? 'yaml' : 'json' }}</option>
+                      <option v-for="p in existingProfiles" :key="p" :value="p">{{ p }}.{{ (targetCore === 'mihomo' || targetCore === 'meow') ? 'yaml' : 'json' }}</option>
                     </select>
                     <button type="button" class="btn btn-outline-danger" @click="deleteExistingProfile" :disabled="!selectedExistingProfile || selectedExistingProfile === 'default'" title="Hapus profil">
                       <i class="fa fa-trash"></i>
@@ -162,11 +165,11 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
                 </div>
                 <div class="col-md-7">
                   <label class="form-label small fw-semibold mb-1">
-                    <i class="fa fa-save me-1 text-success"></i>Save Directly to {{ targetCore === 'mihomo' ? 'Mihomo' : 'Sing-box' }} Profile
+                    <i class="fa fa-save me-1 text-success"></i>Save Directly to {{ targetCore === 'mihomo' ? 'Mihomo' : (targetCore === 'meow' ? 'Meow (Rust)' : (targetCore === 'xray' ? 'Xray-core' : (targetCore === 'xray-onering' ? 'Xray-Onering' : 'Sing-box'))) }} Profile
                   </label>
                   <div class="input-group input-group-sm">
                     <input type="text" class="form-control" v-model="profileName" placeholder="Nama profil (contoh: vless-sg)">
-                    <span class="input-group-text">.{{ targetCore === 'mihomo' ? 'yaml' : 'json' }}</span>
+                    <span class="input-group-text">.{{ (targetCore === 'mihomo' || targetCore === 'meow') ? 'yaml' : 'json' }}</span>
                     <button type="button" class="btn btn-success px-3" @click="saveToProfile" :disabled="!jsonOutput">
                       <i class="fa fa-check-circle me-1"></i>Save &amp; Apply
                     </button>
@@ -181,7 +184,7 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
     </div>
   </div>
   <?php include("javascript.php"); ?>
-  <script src="js/converter.js?v=<?php echo filemtime(__DIR__ . '/js/converter.js') ?>"></script>
+  <script src="js/converter.js?v=<?php echo filemtime(__DIR__ . '/js/converter.js'); ?>"></script>
   <script src="lib/ace/ace.js?v=3"></script>
   <script src="lib/ace/mode-yaml.js"></script>
   <script src="lib/ace/mode-json.js"></script>

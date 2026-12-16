@@ -1,0 +1,82 @@
+bind-address: "*"
+mixed-port: 7890
+tproxy-port: 9898
+redir-port: 9797
+routing-mark: 666
+find-process-mode: off
+allow-lan: true
+mode: rule
+log-level: silent
+external-controller: 0.0.0.0:9090
+external-ui: ui
+secret: "123456"
+external-controller-cors:
+  allow-origins:
+    - "*"
+  allow-private-network: true
+
+unified-delay: true
+tcp-concurrent: true
+
+dns:
+  enable: true
+  listen: 0.0.0.0:1053
+  enhanced-mode: redir-host
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - "https://cloudflare-dns.com"
+    - "https://dns.google"
+tun:
+  enable: false
+  device: tun0
+  stack: lwip
+  inet4-address:
+    - 172.19.0.1/30
+  inet6-address:
+    - fdfe:dcba:9876::1/126
+  auto-route: false
+
+sniffer:
+  enable: true
+  parse-pure-ip: true
+  sniff:
+    HTTP:
+      ports: [80]
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443, 8443]
+
+proxies: []
+
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - DIRECT
+
+rule-providers:
+  ads:
+    type: file
+    behavior: domain
+    format: mrs
+    path: ./rule_providers/geosite-category-ads-all.mrs
+  indo:
+    type: file
+    behavior: domain
+    format: mrs
+    path: ./rule_providers/geosite-rule-indo.mrs
+  geoip-id:
+    type: file
+    behavior: ipcidr
+    format: mrs
+    path: ./rule_providers/geoip-id.mrs
+
+rules:
+  - RULE-SET,ads,REJECT
+  - RULE-SET,indo,DIRECT
+  - DOMAIN-SUFFIX,id,DIRECT
+  - RULE-SET,geoip-id,DIRECT,no-resolve
+  - MATCH,Proxy

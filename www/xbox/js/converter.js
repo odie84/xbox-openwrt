@@ -65,6 +65,7 @@ function createTransportFromParams(params) {
     } else {
       if (params.get("path")) transport.path = params.get("path");
       if (params.get("host")) transport.headers = { Host: params.get("host") };
+      if (params.get("mode")) transport.mode = params.get("mode");
     }
   }
   return transport;
@@ -359,9 +360,10 @@ createApp({
     },
     convertBtnLabel() {
       if (this.isInputJson) return "Convert to Proxy Configs";
-      return this.targetCore === "mihomo"
-        ? "Convert to Mihomo"
-        : "Convert to Sing-box";
+      if (this.targetCore === "mihomo") return "Convert to Mihomo";
+      if (this.targetCore === "meow") return "Convert to Meow (YAML)";
+      if ((this.targetCore === "xray" || this.targetCore === "xray-onering")) return "Convert to Xray-core";
+      return "Convert to Sing-box";
     },
     downloadBtnLabel() {
       if (this.isOutputYaml) return "Download YAML";
@@ -371,26 +373,44 @@ createApp({
       if (
         !this.isOutputJson &&
         !this.isOutputYaml &&
-        this.targetCore !== "mihomo"
+        this.targetCore !== "mihomo" && this.targetCore !== "meow"
       ) {
         return "Proxy Links Result";
+      }
+      if (this.targetCore === "meow") {
+        return "Meow YAML Result";
       }
       if (this.isOutputYaml || this.targetCore === "mihomo") {
         return "Mihomo YAML Result";
       }
-      return "Sing-box JSON Result";
+      return (this.targetCore === "xray" || this.targetCore === "xray-onering") ? "Xray-core JSON Result" : "Sing-box JSON Result";
     },
   },
   watch: {
     targetCore(val) {
       this.selectedExistingProfile = "";
       this.fetchExistingProfiles();
-      this.isOutputYaml = val === "mihomo";
-      this.isOutputJson = val !== "mihomo";
+      this.isOutputYaml = (val === "mihomo" || val === "meow");
+      this.isOutputJson = (val !== "mihomo" && val !== "meow");
       this.templateName = "default";
+      if (val === "xray-onering") {
+        this.enableCustomSni = true;
+        this.enableOnering = true;
+        this.syncSniToHost = false;
+      }
     },
   },
   methods: {
+    onTargetCoreChange() {
+      if (this.targetCore === "xray-onering") {
+        this.enableCustomSni = true;
+        this.enableOnering = true;
+        this.syncSniToHost = false;
+      } else {
+        this.enableCustomSni = false;
+        this.enableOnering = false;
+      }
+    },
     onNetworkModeChange() {},
     loadTemplate() {
       this.fetchTemplateNow().catch(() => {});
@@ -1034,6 +1054,232 @@ createApp({
         dnsIn,
       ];
     },
+    buildXrayConfig(proxyOutbounds) {
+      const orBugs = (this.targetCore === "xray-onering" || this.enableOnering)
+        ? this.customSniName.split(/[\s,;]+/).map(b => b.trim()).filter(Boolean)
+        : [];
+      if ((this.targetCore === "xray-onering" || this.enableOnering) && orBugs.length > 0 && Array.isArray(proxyOutbounds)) {
+        proxyOutbounds = proxyOutbounds.map((ob, idx) => {
+          if (!ob || !["vless", "vmess", "trojan", "shadowsocks"].includes(ob.type)) return ob;
+          const copy = JSON.parse(JSON.stringify(ob));
+          const bugUse = orBugs.length > 1 ? orBugs[idx % orBugs.length] : orBugs[0];
+          const origHost = (copy.transport && copy.transport.headers && copy.transport.headers.Host)
+            || (copy.tls && copy.tls.server_name && copy.tls.server_name !== bugUse ? copy.tls.server_name : "")
+            || copy.server;
+          copy.server = bugUse;
+          if (!copy.tls) copy.tls = { enabled: true };
+          copy.tls.server_name = "onering:" + origHost + ":" + bugUse;
+          return copy;
+        });
+      }
+      const xrayOutbounds = [];
+      proxyOutbounds.forEach((ob) => {
+        if (!ob || !["vless", "vmess", "trojan", "shadowsocks"].includes(ob.type)) return;
+        const streamSettings = {
+          sockopt: { mark: 666 }
+        };
+        if (ob.transport && ob.transport.type) {
+          const t = ob.transport.type;
+          if (t === "ws") {
+            streamSettings.network = "ws";
+            streamSettings.wsSettings = { path: ob.transport.path || "/" };
+            if (ob.transport.headers && ob.transport.headers.Host) {
+              streamSettings.wsSettings.host = ob.transport.headers.Host;
+            }
+          } else if (t === "xhttp" || t === "splithttp") {
+            streamSettings.network = "xhttp";
+            streamSettings.xhttpSettings = {
+              path: ob.transport.path || "/",
+              mode: ob.transport.mode || "auto"
+            };
+            if (ob.transport.headers && ob.transport.headers.Host) {
+              streamSettings.xhttpSettings.host = ob.transport.headers.Host;
+            }
+          } else if (t === "grpc") {
+            streamSettings.network = "grpc";
+            streamSettings.grpcSettings = { serviceName: ob.transport.service_name || "" };
+          } else if (t === "httpupgrade") {
+            streamSettings.network = "httpupgrade";
+            streamSettings.httpupgradeSettings = { path: ob.transport.path || "/" };
+            if (ob.transport.headers && ob.transport.headers.Host) {
+              streamSettings.httpupgradeSettings.host = ob.transport.headers.Host;
+            }
+          }
+        }
+        if (ob.tls && ob.tls.enabled) {
+          if (ob.tls.reality && ob.tls.reality.enabled) {
+            streamSettings.security = "reality";
+            streamSettings.realitySettings = {
+              serverName: ob.tls.server_name || ob.server,
+              fingerprint: (ob.tls.utls && ob.tls.utls.fingerprint) || "chrome",
+              publicKey: ob.tls.reality.public_key || "",
+              shortId: ob.tls.reality.short_id || "",
+              spiderX: "/"
+            };
+          } else {
+            streamSettings.security = "tls";
+            streamSettings.tlsSettings = {
+              serverName: ob.tls.server_name || ob.server,
+              allowInsecure: !!ob.tls.insecure,
+              fingerprint: (ob.tls.utls && ob.tls.utls.fingerprint) || "chrome"
+            };
+            if (Array.isArray(ob.tls.alpn) && ob.tls.alpn.length > 0) {
+              streamSettings.tlsSettings.alpn = ob.tls.alpn;
+            }
+          }
+        }
+        if (ob.type === "vless") {
+          const user = { id: ob.uuid, encryption: "none" };
+          if (ob.flow) user.flow = ob.flow;
+          xrayOutbounds.push({
+            tag: ob.tag || "proxy",
+            protocol: "vless",
+            settings: { vnext: [{ address: ob.server, port: ob.server_port, users: [user] }] },
+            streamSettings: streamSettings
+          });
+        } else if (ob.type === "vmess") {
+          xrayOutbounds.push({
+            tag: ob.tag || "proxy",
+            protocol: "vmess",
+            settings: {
+              vnext: [{
+                address: ob.server,
+                port: ob.server_port,
+                users: [{ id: ob.uuid, alterId: ob.alter_id || 0, security: ob.security || "auto" }]
+              }]
+            },
+            streamSettings: streamSettings
+          });
+        } else if (ob.type === "trojan") {
+          xrayOutbounds.push({
+            tag: ob.tag || "proxy",
+            protocol: "trojan",
+            settings: {
+              servers: [{ address: ob.server, port: ob.server_port, password: ob.password || "" }]
+            },
+            streamSettings: streamSettings
+          });
+        } else if (ob.type === "shadowsocks") {
+          xrayOutbounds.push({
+            tag: ob.tag || "proxy",
+            protocol: "shadowsocks",
+            settings: {
+              servers: [{ address: ob.server, port: ob.server_port, method: ob.method, password: ob.password || "" }]
+            },
+            streamSettings: streamSettings
+          });
+        }
+      });
+
+      if (xrayOutbounds.length === 0) {
+        throw new Error("Xray-core mendukung protokol VLESS, VMess, Trojan, dan Shadowsocks.");
+      }
+      if (this.outputMode === "outbound") {
+        return { outbounds: xrayOutbounds };
+      }
+
+      const net = this.networkMode || "tproxy";
+      const mainInbound = {
+        tag: net === "redirect" ? "redirect-in" : "tproxy-in",
+        port: net === "redirect" ? 9797 : 9898,
+        protocol: "dokodemo-door",
+        settings: { network: "tcp,udp", followRedirect: true },
+        sniffing: { enabled: true, destOverride: ["http", "tls", "quic"] },
+        streamSettings: { sockopt: { tproxy: net === "redirect" ? "redirect" : "tproxy" } }
+      };
+
+      const proxyTags = xrayOutbounds.map((o) => o.tag);
+      const useBalancer = proxyTags.length > 1;
+      const isRulesOrMulti = (this.outputMode === "rules" || this.outputMode === "multidns");
+      const googleTag = proxyTags[1] || proxyTags[0];
+      const regionTag = proxyTags[proxyTags.length - 1] || proxyTags[0];
+
+      const rules = [
+        { type: "field", inboundTag: ["dns-in"], outboundTag: "dns-out" },
+        { type: "field", inboundTag: ["dns-internal"], ip: ["223.5.5.5"], outboundTag: "direct" },
+        useBalancer
+          ? { type: "field", inboundTag: ["dns-internal"], balancerTag: "proxy-balancer" }
+          : { type: "field", inboundTag: ["dns-internal"], outboundTag: proxyTags[0] },
+        { type: "field", network: "udp", port: "443", outboundTag: "block" },
+        { type: "field", domain: ["geosite:category-ads-all", "domain:byteoversea.com", "domain:yahoo.com", "domain:getsentry.com", "domain:sentry.io", "domain:yandex.ru", "domain:yandex.net", "domain:miui.com", "domain:doubleclick.net", "domain:googlesyndication.com", "domain:googleadservices.com", "domain:https://google.com", "domain:hotjar.com", "domain:clarity.ms", "domain:taboola.com", "domain:outbrain.com", "domain:scorecardresearch.com", "domain:criteo.com"], outboundTag: "block" },
+        { type: "field", ip: ["geoip:private"], outboundTag: "direct" }
+      ];
+      if (isRulesOrMulti) {
+        if (this.outputMode === "multidns") {
+          rules.push({ type: "field", domain: ["geosite:category-games"], outboundTag: "direct" });
+        }
+        if (useBalancer) {
+          rules.push({
+            type: "field",
+            domain: ["geosite:google", "geosite:youtube", "geosite:openai"],
+            outboundTag: googleTag
+          });
+        }
+        rules.push({
+          type: "field",
+          domain: ["domain:id", "domain:co.id", "domain:go.id", "domain:ac.id", "domain:web.id", "domain:my.id"],
+          outboundTag: useBalancer ? regionTag : "direct"
+        });
+        rules.push({
+          type: "field",
+          ip: ["geoip:id"],
+          outboundTag: useBalancer ? regionTag : "direct"
+        });
+      }
+      rules.push(
+        useBalancer
+          ? { type: "field", network: "tcp,udp", balancerTag: "proxy-balancer" }
+          : { type: "field", network: "tcp,udp", outboundTag: proxyTags[0] }
+      );
+
+      const routing = {
+        domainStrategy: "IPIfNonMatch",
+        rules: rules
+      };
+      if (useBalancer) {
+        routing.balancers = [{ tag: "proxy-balancer", selector: proxyTags, fallbackTag: proxyTags[0], strategy: { type: "leastPing" } }];
+      }
+
+      const fullCfg = {
+        log: { loglevel: "none" },
+        dns: {
+          tag: "dns-internal",
+          queryStrategy: "UseIPv4",
+          servers: [
+            {
+              address: "223.5.5.5",
+              domains: Array.from(new Set(proxyOutbounds.map((p) => p.server).filter((s) => s && !/^[0-9.:]+$/.test(s)))),
+              skipFallback: true
+            },
+            "1.1.1.1",
+            "8.8.8.8"
+          ]
+        },
+        inbounds: [
+          mainInbound,
+          {
+            tag: "dns-in",
+            port: 1053,
+            protocol: "dokodemo-door",
+            settings: { address: "1.1.1.1", port: 53, network: "tcp,udp" }
+          }
+        ],
+        outbounds: xrayOutbounds.concat([
+          { tag: "direct", protocol: "freedom", streamSettings: { sockopt: { mark: 666 } } },
+          { tag: "block", protocol: "blackhole" },
+          { tag: "dns-out", protocol: "dns" }
+        ]),
+        routing: routing
+      };
+      if (useBalancer) {
+        fullCfg.observatory = {
+          subjectSelector: proxyTags,
+          probeUrl: "http://gstatic.com",
+          probeInterval: "30s"
+        };
+      }
+      return fullCfg;
+    },
     buildMihomoConfig(proxyOutbounds) {
       const yamlProxies = ["proxies:"];
 
@@ -1280,42 +1526,42 @@ createApp({
           "    type: file",
           "    behavior: domain",
           "    format: mrs",
-          "    path: /etc/xbox/mihomo/rule_providers/geosite-category-ads-all.mrs",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-category-ads-all.mrs",
           "  ads-regex:",
           "    type: file",
           "    behavior: classical",
           "    format: yaml",
-          "    path: /etc/xbox/mihomo/rule_providers/geosite-ads-regex.yaml",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-ads-regex.yaml",
           "  google:",
           "    type: file",
           "    behavior: domain",
           "    format: mrs",
-          "    path: /etc/xbox/mihomo/rule_providers/geosite-google.mrs",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-google.mrs",
           "  youtube:",
           "    type: file",
           "    behavior: domain",
           "    format: mrs",
-          "    path: /etc/xbox/mihomo/rule_providers/geosite-youtube.mrs",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-youtube.mrs",
           "  openai:",
           "    type: file",
           "    behavior: domain",
           "    format: mrs",
-          "    path: /etc/xbox/mihomo/rule_providers/geosite-openai.mrs",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-openai.mrs",
           "  games:",
           "    type: file",
           "    behavior: domain",
           "    format: mrs",
-          "    path: /etc/xbox/mihomo/rule_providers/geosite-category-games.mrs",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-category-games.mrs",
           "  indo:",
           "    type: file",
           "    behavior: domain",
           "    format: mrs",
-          "    path: /etc/xbox/mihomo/rule_providers/geosite-rule-indo.mrs",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-rule-indo.mrs",
           "  geoip-id:",
           "    type: file",
           "    behavior: ipcidr",
           "    format: mrs",
-          "    path: /etc/xbox/mihomo/rule_providers/geoip-id.mrs",
+          "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geoip-id.mrs",
           "",
           "rules:",
           "  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
@@ -1343,37 +1589,37 @@ createApp({
               "    type: file",
               "    behavior: domain",
               "    format: mrs",
-              "    path: /etc/xbox/mihomo/rule_providers/geosite-category-ads-all.mrs",
+              "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-category-ads-all.mrs",
               "  ads-regex:",
               "    type: file",
               "    behavior: classical",
               "    format: yaml",
-              "    path: /etc/xbox/mihomo/rule_providers/geosite-ads-regex.yaml",
+              "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-ads-regex.yaml",
               "  google:",
               "    type: file",
               "    behavior: domain",
               "    format: mrs",
-              "    path: /etc/xbox/mihomo/rule_providers/geosite-google.mrs",
+              "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-google.mrs",
               "  youtube:",
               "    type: file",
               "    behavior: domain",
               "    format: mrs",
-              "    path: /etc/xbox/mihomo/rule_providers/geosite-youtube.mrs",
+              "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-youtube.mrs",
               "  openai:",
               "    type: file",
               "    behavior: domain",
               "    format: mrs",
-              "    path: /etc/xbox/mihomo/rule_providers/geosite-openai.mrs",
+              "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-openai.mrs",
               "  indo:",
               "    type: file",
               "    behavior: domain",
               "    format: mrs",
-              "    path: /etc/xbox/mihomo/rule_providers/geosite-rule-indo.mrs",
+              "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geosite-rule-indo.mrs",
               "  geoip-id:",
               "    type: file",
               "    behavior: ipcidr",
               "    format: mrs",
-              "    path: /etc/xbox/mihomo/rule_providers/geoip-id.mrs",
+              "    path: " + (this.targetCore === "meow" ? "./rule_providers/" : "/etc/xbox/mihomo/rule_providers/") + "geoip-id.mrs",
               "",
             ].join("\n")
           : "";
@@ -1939,7 +2185,19 @@ createApp({
         },
       };
     },
-    async convertConfig() {
+    async     convertConfig() {
+      if ((this.targetCore === "xray-onering" || this.enableOnering) && !this.customSniName.trim()) {
+        if (typeof Swal !== "undefined") {
+          Swal.fire({
+            icon: "warning",
+            title: "Bug / SNI Kosong",
+            text: "Isi domain bug CDN terlebih dahulu pada kolom Custom SNI / Bug!",
+          });
+        } else {
+          alert("Isi domain bug CDN terlebih dahulu!");
+        }
+        return;
+      }
       const trimmed = this.rawLinks.trim();
       if (!trimmed) {
         return Swal.fire({
@@ -1977,17 +2235,71 @@ createApp({
           });
         }
         const outbounds = [];
-        lines.forEach((line) => {
-          const ob = this.parseLink(line);
-          if (ob) outbounds.push(ob);
-        });
+        const rawBugs = (this.targetCore === "xray-onering" || this.enableOnering)
+          ? this.customSniName.split(/[\s,;]+/).map(b => b.trim()).filter(Boolean)
+          : [];
+
+        if (rawBugs.length > 1) {
+          const origSni = this.customSniName;
+          lines.forEach((line) => {
+            rawBugs.forEach((bugDomain) => {
+              this.customSniName = bugDomain;
+              const ob = this.parseLink(line);
+              if (ob) {
+                if (ob.settings && ob.settings.vnext && ob.settings.vnext[0]) {
+                  ob.settings.vnext[0].address = bugDomain;
+                } else if (ob.settings && ob.settings.servers && ob.settings.servers[0]) {
+                  ob.settings.servers[0].address = bugDomain;
+                }
+                const origHost = (ob.streamSettings && ob.streamSettings.wsSettings && ob.streamSettings.wsSettings.host)
+                  || (ob.streamSettings && ob.streamSettings.xhttpSettings && ob.streamSettings.xhttpSettings.host)
+                  || "";
+                if (this.enableOnering && origHost && ob.streamSettings && ob.streamSettings.tlsSettings) {
+                  ob.streamSettings.tlsSettings.serverName = "onering:" + origHost + ":" + bugDomain;
+                }
+                const shortBug = bugDomain.split('.').slice(-2).join('.');
+                ob.tag = ob.tag + " [" + shortBug + "]";
+                outbounds.push(ob);
+              }
+            });
+          });
+          this.customSniName = origSni;
+        } else {
+          const singleBug = rawBugs.length === 1 ? rawBugs[0] : "";
+          lines.forEach((line) => {
+            const ob = this.parseLink(line);
+            if (ob) {
+              if ((this.targetCore === "xray-onering" || this.enableOnering) && singleBug) {
+                if (ob.settings && ob.settings.vnext && ob.settings.vnext[0]) {
+                  ob.settings.vnext[0].address = singleBug;
+                } else if (ob.settings && ob.settings.servers && ob.settings.servers[0]) {
+                  ob.settings.servers[0].address = singleBug;
+                }
+                const origHost = (ob.streamSettings && ob.streamSettings.wsSettings && ob.streamSettings.wsSettings.host)
+                  || (ob.streamSettings && ob.streamSettings.httpupgradeSettings && ob.streamSettings.httpupgradeSettings.host)
+                  || (ob.streamSettings && ob.streamSettings.xhttpSettings && ob.streamSettings.xhttpSettings.host)
+                  || (ob.streamSettings && ob.streamSettings.grpcSettings && ob.streamSettings.grpcSettings.authority)
+                  || (ob.streamSettings && ob.streamSettings.tlsSettings && ob.streamSettings.tlsSettings.serverName !== singleBug ? ob.streamSettings.tlsSettings.serverName : "")
+                  || "lwb1.xmd.my.id";
+                if (ob.streamSettings && ob.streamSettings.tlsSettings) {
+                  ob.streamSettings.tlsSettings.serverName = "onering:" + origHost + ":" + singleBug;
+                }
+              }
+              outbounds.push(ob);
+            }
+          });
+        }
         if (outbounds.length === 0) {
           throw new Error("Gagal mem-parsing detail akun.");
         }
-        if (this.targetCore === "mihomo") {
+        if (this.targetCore === "mihomo" || this.targetCore === "meow") {
           this.isOutputJson = false;
           this.isOutputYaml = true;
           this.jsonOutput = this.buildMihomoConfig(outbounds);
+        } else if ((this.targetCore === "xray" || this.targetCore === "xray-onering")) {
+          this.isOutputYaml = false;
+          this.isOutputJson = true;
+          this.jsonOutput = JSON.stringify(this.buildXrayConfig(outbounds), null, 2);
         } else {
           this.isOutputYaml = false;
           this.isOutputJson = true;
@@ -2034,7 +2346,7 @@ createApp({
     syncProfileNameWithDnsMode(dnsMode) {
       if (!this.profileName) return;
       const baseName = this.profileName
-        .replace(/^(sb-|mh-|sing-box-|mihomo-|multidns-|rules-|full-)/i, "")
+        .replace(/^(sb-|mh-|mw-|sing-box-|mihomo-|meow-|multidns-|rules-|full-)/i, "")
         .replace(
           /^(tproxy|enhance|enhanced|mixed|redirect|tun)?(standard|redir-host|redirhost|fakeip|fake-ip)[-]?/i,
           "",
@@ -2315,11 +2627,11 @@ createApp({
       this.jsonOutput = "";
       this.profileName = "";
       this.resetTagCounters();
-      this.isOutputYaml = this.targetCore === "mihomo";
-      this.isOutputJson = this.targetCore !== "mihomo";
+      this.isOutputYaml = (this.targetCore === "mihomo" || this.targetCore === "meow");
+      this.isOutputJson = this.targetCore !== "mihomo" && this.targetCore !== "meow";
     },
     fetchExistingProfiles() {
-      const modeNum = this.targetCore === "mihomo" ? 1 : 0;
+      const modeNum = this.targetCore === "mihomo" ? 2 : (this.targetCore === "xray" ? 3 : (this.targetCore === "xray-onering" ? 4 : (this.targetCore === "meow" ? 5 : 0)));
       axios
         .post("api.php", { action: "get_profiles", mode: modeNum })
         .then((res) => {
@@ -2351,7 +2663,7 @@ createApp({
     },
     loadProfileToEditor() {
       if (!this.selectedExistingProfile) return;
-      const modeNum = this.targetCore === "mihomo" ? 1 : 0;
+      const modeNum = this.targetCore === "mihomo" ? 2 : (this.targetCore === "xray" ? 3 : (this.targetCore === "xray-onering" ? 4 : (this.targetCore === "meow" ? 5 : 0)));
       axios
         .post("api.php", {
           action: "get_raw_config",
@@ -2367,8 +2679,8 @@ createApp({
               } catch (e) {}
             }
             this.jsonOutput = raw;
-            this.isOutputJson = this.targetCore !== "mihomo";
-            this.isOutputYaml = this.targetCore === "mihomo";
+            this.isOutputJson = this.targetCore !== "mihomo" && this.targetCore !== "meow";
+            this.isOutputYaml = (this.targetCore === "mihomo" || this.targetCore === "meow");
             this.profileName = this.selectedExistingProfile;
             if (typeof Swal !== "undefined") {
               Swal.fire({
@@ -2390,7 +2702,7 @@ createApp({
       )
         return;
       const target = this.selectedExistingProfile;
-      const modeNum = this.targetCore === "mihomo" ? 1 : 0;
+      const modeNum = this.targetCore === "mihomo" ? 2 : (this.targetCore === "xray" ? 3 : (this.targetCore === "xray-onering" ? 4 : (this.targetCore === "meow" ? 5 : 0)));
       const doDelete = () => {
         axios
           .post("api.php", {
@@ -2451,7 +2763,7 @@ createApp({
       axios
         .post("api.php", {
           action: "save_raw_config",
-          mode: this.targetCore === "mihomo" ? 1 : 0,
+          mode: this.targetCore === "mihomo" ? 2 : (this.targetCore === "xray" ? 3 : (this.targetCore === "xray-onering" ? 4 : (this.targetCore === "meow" ? 5 : 0))),
           profile: this.profileName.trim(),
           content: this.jsonOutput,
         })
@@ -2464,7 +2776,7 @@ createApp({
               text:
                 "Profil '" +
                 res.data.data +
-                (this.targetCore === "mihomo" ? ".yaml" : ".json") +
+                ((this.targetCore === "mihomo" || this.targetCore === "meow") ? ".yaml" : ".json") +
                 "' disimpan.",
               timer: 2200,
               showConfirmButton: false,

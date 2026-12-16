@@ -45,7 +45,8 @@ Error() { _Log "error" "$1"; }
 [ "${bin_name}" = "sing-box-ebpf" ] && network_mode="ebpf"
 
 case "${bin_name}" in
-  mihomo)
+  mihomo|meow)
+    mihomo_config="${box_dir}/${bin_name}/config.yaml"
     mihomo_mode=$(awk '!/^ *#/ && /mode: / { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "rule" }' "${mihomo_config}" 2>/dev/null)
     [ -z "${mihomo_enhanced_mode}" ] && mihomo_enhanced_mode=$(awk '!/^ *#/ && /enhanced-mode: / { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "redir-host" }' "${mihomo_config}" 2>/dev/null)
     fake_ip_range=$(awk '!/^ *#/ && /fake-ip-range:/ { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END { if (!found) print "198.18.0.1/16" }' "${mihomo_config}" 2>/dev/null)
@@ -56,6 +57,10 @@ case "${bin_name}" in
         [ -z "${tun_device}" ] && tun_device="tun0"
         ;;
     esac
+    ;;
+  xray|xray-onering)
+    xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/config.json}"
+    mihomo_dns_port=${mihomo_dns_port:-1053}
     ;;
   sing-box|sing-box-ebpf)
     sb_target="${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}"
@@ -213,6 +218,10 @@ setup_routing() {
 
 resolve_fakeip_range() {
   case "${bin_name}" in
+    xray|xray-onering)
+      fake_ip_range=""
+      fake_ip6_range=""
+      ;;
     sing-box|sing-box-ebpf)
       _sb_cfg="${sing_config:-/etc/xbox/sing-box/config.json}"
       if grep -q '"fakeip"' "${_sb_cfg}" 2>/dev/null; then
@@ -221,7 +230,7 @@ resolve_fakeip_range() {
         [ -z "${fake_ip6_range}" ] && fake_ip6_range=$(awk -F'"' '/"inet6_range"/{print $4; exit}' "${_sb_cfg}" 2>/dev/null)
       fi
       ;;
-    mihomo)
+    mihomo|meow)
       _mh_cfg="${mihomo_config:-/etc/xbox/mihomo/config.yaml}"
       [ -z "${fake_ip_range}" ] && fake_ip_range=$(awk '!/^ *#/ && /^[[:space:]]*fake-ip-range:/{gsub(/["'\'']/, "", $2); print $2; exit}' "${_mh_cfg}" 2>/dev/null)
       [ -z "${fake_ip_range}" ] && fake_ip_range="198.18.0.1/16"
@@ -289,7 +298,7 @@ permission() {
     exit 1
   fi
   [ -x "${bin_path}" ] || chmod 0755 "${bin_path}" 2>/dev/null
-  Info "Use the kernel ${bin_path}."
+  Info "Use kernel ${bin_path}."
 }
 
 check_bin() {
@@ -303,6 +312,12 @@ check_bin() {
   case "${bin_name}" in
     mihomo)
       version_output=$("${bin_path}" -v 2>/dev/null | awk 'NR==1 {print $1, $2, $3}')
+      ;;
+    meow)
+      version_output=$("${bin_path}" --version 2>/dev/null | head -n1)
+      ;;
+    xray|xray-onering)
+      version_output=$("${bin_path}" version 2>/dev/null | awk 'NR==1 {print $1, $2}')
       ;;
     *)
       version_output=$("${bin_path}" version 2>/dev/null | awk 'NR==1 {print $1, $3}' 2>/dev/null)
@@ -325,6 +340,21 @@ run_bin() {
   /etc/xbox/scripts/sync_config.sh
 
   case "${bin_name}" in
+    xray|xray-onering)
+      xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/config.json}"
+      if env XRAY_LOCATION_ASSET="${box_dir}/xray" "${bin_path}" run -test -c "${xray_config}" > "${bin_log}" 2>&1; then
+        export XRAY_LOCATION_ASSET="${box_dir}/xray"
+        nohup "${bin_path}" run -c "${xray_config}" > "${bin_log}" 2>&1 &
+        PID=$!
+        printf '%s' "${PID}" > "${box_pid}"
+        sleep 0.2
+      else
+        Error "$(cat "${bin_log}" 2>/dev/null)"
+        Error "Configuration failed. Please check ${bin_log}."
+        set_description error "Configuration failed"
+        exit 1
+      fi
+      ;;
     sing-box|sing-box-ebpf)
       if "${bin_path}" check -D "${box_dir}/sing-box" -c "${sing_config}" > "${bin_log}" 2>&1; then
         nohup "${bin_path}" run -D "${box_dir}/sing-box" -c "${sing_config}" > "${bin_log}" 2>&1 &
@@ -351,6 +381,20 @@ run_bin() {
         exit 1
       fi
       ;;
+    meow)
+      meow_config="${meow_config:-${box_dir:-/etc/xbox}/meow/${name_meow_config:-config.yaml}}"
+      if "${bin_path}" -t -d "${box_dir}/${bin_name}" -f "${meow_config}" > "${bin_log}" 2>&1; then
+        nohup "${bin_path}" -d "${box_dir}/${bin_name}" -f "${meow_config}" > "${bin_log}" 2>&1 &
+        PID=$!
+        printf '%s' "${PID}" > "${box_pid}"
+        sleep 0.2
+      else
+        Error "$(cat "${bin_log}" 2>/dev/null)"
+        Error "Configuration failed. Please check ${bin_log}."
+        set_description error "Configuration failed"
+        exit 1
+      fi
+      ;;
     *)
       Error "[ ${bin_name} ] unknown binary."
       exit 1
@@ -366,7 +410,7 @@ bin_alive() {
     Error "${bin_name} service is not running."
     Error "Please check ${bin_name}.log for more information."
     [ -n "$PID" ] && Error "Cleaning stale PID $PID"
-    for bin in ${bin_list:-sing-box sing-box-ebpf mihomo}; do
+    for bin in ${bin_list:-sing-box sing-box-ebpf mihomo xray meow xray-onering}; do
       killall -15 "${bin}" >/dev/null 2>&1 || pkill -15 "${bin}" >/dev/null 2>&1 || true
     done
     cleanup_nftables >/dev/null 2>&1 || true
@@ -380,21 +424,39 @@ bin_alive() {
 
 get_dns_mode() {
   dns_mode="unknown"
+  fake_ip_range=""
+  fake_ip6_range=""
 
   case "${bin_name}" in
-    mihomo)
-      local mh_cfg="${mihomo_config:-${box_dir:-/etc/xbox}/mihomo/config.yaml}"
+    mihomo|meow)
+      local mh_cfg
+      if [ "${bin_name}" = "meow" ]; then
+        mh_cfg="${meow_config:-${box_dir:-/etc/xbox}/meow/${name_meow_config:-config.yaml}}"
+      else
+        mh_cfg="${mihomo_config:-${box_dir:-/etc/xbox}/mihomo/${name_mihomo_config:-config.yaml}}"
+      fi
+
       if [ -f "${mh_cfg}" ]; then
         local em
-        em=$(awk '!/^ *#/ && /^[[:space:]]*enhanced-mode:/ { gsub(/["'\'']/, "", $2); print $2; exit }' "${mh_cfg}" 2>/dev/null)
+        em=$(awk '!/^ *#/ && /^[[:space:]]*enhanced-mode:/ { gsub(/["\047]/, "", $2); print $2; exit }' "${mh_cfg}" 2>/dev/null)
         case "${em}" in
           redir-host) dns_mode="redir-host" ;;
-          fake-ip)    dns_mode="fake-ip" ;;
+          fake-ip)
+            dns_mode="fake-ip"
+            fake_ip_range=$(awk '!/^ *#/ && /^[[:space:]]*fake-ip-range:/ { gsub(/["\047]/, "", $2); print $2; exit }' "${mh_cfg}" 2>/dev/null)
+            fake_ip6_range=$(awk '!/^ *#/ && /^[[:space:]]*fake-ip6-range:/ { gsub(/["\047]/, "", $2); print $2; exit }' "${mh_cfg}" 2>/dev/null)
+            [ -z "${fake_ip_range}" ] && fake_ip_range="198.18.0.0/15"
+            ;;
         esac
       fi
       ;;
+    xray|xray-onering)
+      xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/${name_xray_config:-config.json}}"
+      mihomo_dns_port=${mihomo_dns_port:-1053}
+      dns_mode="redir-host"
+      ;;
     sing-box|sing-box-ebpf)
-      local target_config="${sing_work_config:-${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}}"
+      local target_config="${sing_work_config:-${sing_config:-${box_dir:-/etc/xbox}/sing-box/${name_sing_config:-config.json}}}"
       if [ -f "${target_config}" ]; then
         if busybox grep -Eq '"type"[[:space:]]*:[[:space:]]*"fakeip"|"fakeip"[[:space:]]*:[[:space:]]*\{' "${target_config}" 2>/dev/null; then
           dns_mode="fake-ip"
@@ -403,8 +465,6 @@ get_dns_mode() {
           [ -z "${fake_ip_range}" ] && fake_ip_range="198.18.0.0/15"
         else
           dns_mode="redir-host"
-          fake_ip_range=""
-          fake_ip6_range=""
         fi
       fi
       ;;
@@ -429,13 +489,13 @@ start_proxy() {
   [ -z "${startup_timezone}" ] && startup_timezone=$(date +%Z)
   [ -z "${startup_datetime}" ] && startup_datetime=$(date +"%Y-%m-%d")
 
-  Info "Timezone: ${startup_timezone:-WIB} | Date: ${startup_datetime}"
+  Info "Timezone: ${startup_timezone} | Date: ${startup_datetime}"
   Info "Mode: ${network_mode} | DNS: ${dns_mode}"
   Info "Module: ${sys_tempx}"
-  Info "━━━━━━━━━━━━━━━━━━━━━━"
+  Info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
   case "${bin_name}" in
-    sing-box|mihomo|sing-box-ebpf)
+    sing-box|mihomo|sing-box-ebpf|xray|meow|xray-onering)
       Info "Starting service"
       ;;
     *)
@@ -461,7 +521,11 @@ stop_proxy() {
   local state_dir="${run_state:-/etc/xbox/run/state}"
   local pid_file="${box_pid:-${run_dir}/${bin_name}.pid}"
 
-  for bin in ${bin_list:-sing-box sing-box-ebpf mihomo}; do
+  if [ -f "${pid_file}" ]; then
+    local saved_pid=$(cat "${pid_file}" 2>/dev/null)
+    [ -n "${saved_pid}" ] && kill -15 "${saved_pid}" >/dev/null 2>&1 || true
+  fi
+  for bin in ${bin_list} sing-box sing-box-ebpf mihomo xray meow xray-onering; do
     killall -15 "${bin}" >/dev/null 2>&1 || true
   done
 
@@ -476,7 +540,7 @@ stop_proxy() {
 
   if pidof "${bin_name}" >/dev/null 2>&1; then
     Warn "${bin_name} has not completely stopped; forcing termination."
-    for bin in ${bin_list:-sing-box sing-box-ebpf mihomo}; do
+    for bin in ${bin_list} sing-box sing-box-ebpf mihomo xray meow xray-onering; do
       killall -9 "${bin}" >/dev/null 2>&1 || true
     done
   fi
@@ -517,10 +581,14 @@ box_etc() {
   [ "${mihomo_enhanced_mode}" = "fake-ip" ] && fip4="198.18.0.0/15"
 
   case "${bin_name}" in
-    mihomo)
+    mihomo|meow)
       Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}, mode: rule"
       ;;
-    sing-box|sing-box-ebpf)
+    xray|xray-onering)
+    xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/config.json}"
+    mihomo_dns_port=${mihomo_dns_port:-1053}
+    ;;
+  sing-box|sing-box-ebpf)
       Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}, mode: rule"
       ;;
   esac
@@ -594,6 +662,12 @@ cleanup_nftables() {
 }
 
 if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "${network_mode}" = "tproxy" ] || [ "${network_mode}" = "tun" ] || [ "${network_mode}" = "tun-auto" ] || [ "${network_mode}" = "enhance" ] || [ "${network_mode}" = "ebpf" ]; then
+  if [ "${ipv6}" = "true" ] || [ "${ipv6}" = "1" ]; then
+    IPV="IPv4 and IPv6"
+  else
+    IPV="IPv4"
+  fi
+
   case "$1" in
     enable|renew)
       if [ "$1" = "renew" ] && pidof "${bin_name}" >/dev/null 2>&1; then
@@ -625,30 +699,30 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
           Info "Using Tproxy: tcp + udp."
           Info "Tproxy: Creating transparent proxy rules."
           setup_routing
-          Info "Creating nftables transparent proxy rules."
           apply_nftables_atomic
+          Info "Transparent proxy rules for ${IPV} have been created."
           ;;
         redirect)
           Info "Using Redirect: tcp + DNS."
           Info "Redirect: Creating transparent proxy rules."
-          Info "Creating nftables transparent proxy rules."
           cleanup_routing >/dev/null 2>&1 || true
           apply_nftables_atomic
+          Info "Transparent proxy rules for ${IPV} have been created."
           ;;
         mixed)
           Info "Using Mixed mode: TCP(Redirect) + UDP(TUN)."
           Info "Mixed: Creating transparent proxy rules."
           ensure_fw4_tun
           setup_routing
-          Info "Creating nftables transparent proxy rules."
           apply_nftables_atomic
+          Info "Transparent proxy rules for ${IPV} have been created."
           ;;
         enhance)
           Info "Using Enhance mode: TCP(Redirect) + UDP(TProxy)."
           Info "Enhance: Creating transparent proxy rules."
           setup_routing
-          Info "Creating nftables transparent proxy rules."
           apply_nftables_atomic
+          Info "Transparent proxy rules for ${IPV} have been created."
           ;;
         tun|tun-auto)
           Info "Using ${network_mode}: tcp + udp."
@@ -656,6 +730,7 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
           setup_routing || Error "tun device: (${tun_device:-tun0}) not found"
           if apply_nftables_atomic; then
             Info "Create nftables tun forwarding rules done."
+            Info "Transparent proxy rules for ${IPV} have been created."
           else
             Error "Create nftables tun forwarding rules failed."
             cleanup_nftables >/dev/null 2>&1
@@ -668,7 +743,7 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
           ;;
       esac
 
-      [ "$1" = "renew" ] && Debug "Refreshing nftables rules complete."
+      [ "$1" = "renew" ] && Debug "Restart of nftables transparent proxy rules complete."
       bin_alive && Info "${bin_name} is connected."
       ;;
     disable)
@@ -686,12 +761,12 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
       [ -z "${startup_timezone}" ] && startup_timezone=$(date +%Z)
       [ -z "${startup_datetime}" ] && startup_datetime=$(date +"%Y-%m-%d")
 
-      Info "Timezone: ${startup_timezone:-WIB} | Date: ${startup_datetime}"
+      Info "Timezone: ${startup_timezone} | Date: ${startup_datetime}"
       Info "Mode: ${network_mode} | DNS: ${dns_mode}"
       Info "Module: ${sys_tempx}"
-      Info "━━━━━━━━━━━━━━━━━━━━━━"
+      Info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
       Info "Stopping service"
-      Info "Use the kernel ${bin_path}."
+      Info "Located configuration file ${bin_path}."
 
       probe_user_group >/dev/null 2>&1 || true
       cleanup_routing >/dev/null 2>&1 || true
@@ -722,7 +797,4 @@ if [ "${network_mode}" = "redirect" ] || [ "${network_mode}" = "mixed" ] || [ "$
       echo "Run '$0 help' for usage."
       ;;
   esac
-else
-    Error "Network mode: ${network_mode}, unknown mode"
-    exit 1
 fi

@@ -33,6 +33,9 @@
           <a class="nav-link <?php echo $cur_page === 'yacd.php' ? 'active fw-semibold' : ''; ?>" href="yacd.php"><i class="fa fa-dashboard me-1"></i> Yacd</a>
         </li>
         <li class="nav-item">
+          <a class="nav-link <?php echo $cur_page === 'nodes.php' ? 'active fw-semibold' : ''; ?>" href="nodes.php"><i class="fa fa-server me-1"></i> Nodes</a>
+        </li>
+        <li class="nav-item">
           <a class="nav-link <?php echo $cur_page === 'system.php' ? 'active fw-semibold' : ''; ?>" href="system.php"><i class="fa fa-cogs me-1"></i> System</a>
         </li>
         <li class="nav-item">

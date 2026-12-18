@@ -40,8 +40,8 @@ jobs:
           UP_HOST="github.com"
           UP_PATH="MetaCubeX/mihomo.git"
 
-          # Clone riwayat dari v1.19.29 sampai target versi agar Git bisa melakukan 3-way merge
-          git clone --filter=blob:none "https://${UP_HOST}/${UP_PATH}" mihomo
+          # Clone penuh tanpa --filter agar 3-way merge berjalan sempurna
+          git clone "https://${UP_HOST}/${UP_PATH}" mihomo
           cd mihomo
           git config user.name "OneRing Builder"
           git config user.email "builder@local"
@@ -53,7 +53,7 @@ jobs:
           git add .
           git commit -m "Apply OneRing v2 patch on v1.19.29"
 
-          # Gabungkan perubahan upstream menuju target versi (misal v1.19.35)
+          # Gabungkan perubahan upstream menuju target versi (v1.19.35)
           if ! git merge --no-edit "$TARGET_VER"; then
             echo "=== KONFLIK DITEMUKAN SAAT PORTING KE $TARGET_VER ==="
             git status --short
@@ -72,3 +72,4 @@ jobs:
         with:
           name: mihomo-${{ github.event.inputs.ver }}-onering-arm64
           path: dist/mihomo.linux.arm64.onering
+

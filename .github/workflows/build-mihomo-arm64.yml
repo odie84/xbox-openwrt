@@ -33,14 +33,13 @@ jobs:
           fi
           chmod +x apply.sh build.sh verify.sh
 
-      - name: Porting Patch v1.19.29 ke Target Versi via Git Merge
+      - name: Porting Patch v1.19.29 ke Target Versi & Selesaikan Konflik vless.go
         run: |
           TARGET_VER="${{ github.event.inputs.ver }}"
           rm -rf mihomo
           UP_HOST="github.com"
           UP_PATH="MetaCubeX/mihomo.git"
 
-          # Clone penuh tanpa --filter agar 3-way merge berjalan sempurna
           git clone "https://${UP_HOST}/${UP_PATH}" mihomo
           cd mihomo
           git config user.name "OneRing Builder"
@@ -53,12 +52,37 @@ jobs:
           git add .
           git commit -m "Apply OneRing v2 patch on v1.19.29"
 
-          # Gabungkan perubahan upstream menuju target versi (v1.19.35)
+          # Merge ke target versi dan selesaikan konflik vless.go secara otomatis
           if ! git merge --no-edit "$TARGET_VER"; then
-            echo "=== KONFLIK DITEMUKAN SAAT PORTING KE $TARGET_VER ==="
-            git status --short
-            git diff
-            exit 1
+            python3 - << 'EOF'
+          import re
+
+          fpath = "adapter/outbound/vless.go"
+          with open(fpath, "r") as f:
+              content = f.read()
+
+          conflict_pattern = (
+              r'<<<<<<< HEAD\n'
+              r'(\s*\} else \{\n'
+              r'\s*requestHost = tlsC\.EffectiveHostName\(requestHost\)\n)'
+              r'=======\n'
+              r'(\s*if ip, err := netip\.ParseAddr\(requestHost\); err == nil && ip\.Is6\(\) \{\n'
+              r'\s*requestHost = "\[" \+ requestHost \+ "\]"\n'
+              r'\s*\}\n)'
+              r'>>>>>>> [^\n]+\n'
+          )
+
+          replacement = r'\2\1'
+          new_content, count = re.subn(conflict_pattern, replacement, content)
+          if count != 1:
+              raise RuntimeError(f"Pola konflik tidak cocok persis (count={count})")
+
+          with open(fpath, "w") as f:
+              f.write(new_content)
+          print("[+] Konflik adapter/outbound/vless.go berhasil digabungkan!")
+          EOF
+            git add adapter/outbound/vless.go
+            git commit --no-edit
           fi
 
       - name: Build Mihomo ARM64

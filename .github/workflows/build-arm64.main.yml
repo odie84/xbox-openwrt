@@ -24,6 +24,9 @@ jobs:
           H="github.com"; P="SagerNet/sing-box.git"
           git clone --depth 1 --branch "${{ github.event.inputs.ver }}" "https://${H}/${P}" sb
           cp onering.go sb/common/tls/onering.go
+          BUILD_TIME="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          sed -i "s/\"sing-box version \"/\"sing-box-onering version \"/g" sb/cmd/sing-box/cmd_version.go
+          sed -i "s/constant\.Version/constant.Version + \" (${BUILD_TIME})\"/g" sb/cmd/sing-box/cmd_version.go
           python3 - << 'EOF'
           import re
           for f in ["sb/common/tls/std_client.go", "sb/common/tls/utls_client.go"]:

@@ -38,8 +38,12 @@ jobs:
       - name: Build ARM64
         run: |
           mkdir -p dist && cd sb
+          VER_NUM="${{ github.event.inputs.ver }}"
+          VER_NUM="${VER_NUM#v}"
           TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale"
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags "$TAGS" -ldflags "-s -w -buildid=" -o ../dist/sing-box-arm64 ./cmd/sing-box
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags "$TAGS" \
+            -ldflags "-s -w -buildid= -X https://github.com{VER_NUM}-onering" \
+            -o ../dist/sing-box-arm64 ./cmd/sing-box
           file ../dist/sing-box-arm64
       - uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,4 @@
-name: Build ARM64 Full Tags
+name: Build Sing-Box OneRing ARM64
 on:
   workflow_dispatch:
     inputs:
@@ -24,13 +24,17 @@ jobs:
           H="github.com"; P="SagerNet/sing-box.git"
           git clone --depth 1 --branch "${{ github.event.inputs.ver }}" "https://${H}/${P}" sb
           cp onering.go sb/common/tls/onering.go
-          python3 -c '
+          python3 - << 'EOF'
           import re
           for f in ["sb/common/tls/std_client.go", "sb/common/tls/utls_client.go"]:
               s = open(f).read()
-              s = re.sub(r"(\bServerName\s*)(:\s*|=\s*)([^\n,]+)(,?)", r"\1\2func(x string) string { if r, _ := ParseOneRing(x); r != \"\" { return r }; return x }(\3)\4", s)
+              s = re.sub(
+                  r'(\bServerName\s*)(:\s*|=\s*)([^\n,]+)(,?)',
+                  r'\1\2func(x string) string { if r, _ := ParseOneRing(x); r != "" { return r }; return x }(\3)\4',
+                  s
+              )
               open(f, "w").write(s)
-          '
+          EOF
       - name: Build ARM64
         run: |
           mkdir -p dist && cd sb

@@ -33,7 +33,7 @@ jobs:
           fi
           chmod +x apply.sh build.sh verify.sh
 
-      - name: Porting Patch v1.19.29 ke Target Versi & Selesaikan Konflik vless.go
+      - name: Porting Patch v1.19.29 ke Target Versi & Perbaiki Konflik
         run: |
           TARGET_VER="${{ github.event.inputs.ver }}"
           rm -rf mihomo
@@ -52,7 +52,7 @@ jobs:
           git add .
           git commit -m "Apply OneRing v2 patch on v1.19.29"
 
-          # Merge ke target versi dan selesaikan konflik vless.go secara otomatis
+          # Merge ke target versi dan selesaikan konflik vless.go
           if ! git merge --no-edit "$TARGET_VER"; then
             python3 - << 'EOF'
           import re
@@ -72,18 +72,41 @@ jobs:
               r'>>>>>>> [^\n]+\n'
           )
 
-          replacement = r'\2\1'
-          new_content, count = re.subn(conflict_pattern, replacement, content)
+          new_content, count = re.subn(conflict_pattern, r'\2\1', content)
           if count != 1:
               raise RuntimeError(f"Pola konflik tidak cocok persis (count={count})")
 
           with open(fpath, "w") as f:
               f.write(new_content)
-          print("[+] Konflik adapter/outbound/vless.go berhasil digabungkan!")
           EOF
             git add adapter/outbound/vless.go
             git commit --no-edit
           fi
+
+          # Perbaiki variabel ctx di component/dialer/dialer.go pada v1.19.35
+          python3 - << 'EOF'
+          import re
+
+          fpath = "component/dialer/dialer.go"
+          lines = open(fpath).readlines()
+          print("=== Konteks component/dialer/dialer.go sekitar baris 107 ===")
+          for idx in range(max(0, 90), min(len(lines), 125)):
+              print(f"{idx+1}: {lines[idx]}", end="")
+
+          content = "".join(lines)
+          # Pastikan parameter fungsi pembungkus baris 107 memiliki nama ctx
+          new_content = re.sub(
+              r'func\s*\(\s*_\s+context\.Context\b',
+              'func(ctx context.Context',
+              content
+          )
+          if new_content == content:
+              # Fallback jika fungsi tanpa parameter context, ganti ctx menjadi context.Background()
+              lines[106] = lines[106].replace("ctx", "context.Background()")
+              new_content = "".join(lines)
+
+          open(fpath, "w").write(new_content)
+          EOF
 
       - name: Build Mihomo ARM64
         run: |
@@ -96,4 +119,3 @@ jobs:
         with:
           name: mihomo-${{ github.event.inputs.ver }}-onering-arm64
           path: dist/mihomo.linux.arm64.onering
-

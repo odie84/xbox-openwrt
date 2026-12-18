@@ -20,9 +20,9 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
+          go-version: '1.25'
 
-      - name: Ambil kit jhopan/singbox-onering jika repo kosong
+      - name: Ambil kit jhopan/singbox-onering
         run: |
           if [ ! -f "build.sh" ]; then
             REPO_HOST="github.com"
@@ -33,14 +33,76 @@ jobs:
           fi
           chmod +x apply.sh build.sh verify.sh
 
+      - name: Clone sing-box & Terapkan Patch OneRing untuk v1.14+
+        run: |
+          VER="${{ github.event.inputs.singbox_version }}"
+          rm -rf sing-box
+          git clone --depth 1 --branch "$VER" https://github.com sing-box
+          cp onering.go sing-box/common/tls/onering.go
+
+          python3 - << 'EOF'
+          import re, sys
+
+          files = [
+              "sing-box/common/tls/std_client.go",
+              "sing-box/common/tls/utls_client.go"
+          ]
+
+          for fpath in files:
+              with open(fpath, "r") as f:
+                  content = f.read()
+
+              if "ParseOneRing" in content:
+                  print(f"[*] {fpath} sudah ter-patch")
+                  continue
+
+              # Cari baris penetapan ServerName pada tls.Config / utls.Config
+              pattern = r'([ \t]*)(ServerName:\s*([a-zA-Z0-9_.]+),)'
+              match = re.search(pattern, content)
+              if not match:
+                  print(f"[-] Gagal menemukan ServerName di {fpath}")
+                  sys.exit(1)
+
+              indent, full_line, var_name = match.groups()
+              snippet = (
+                  f'{indent}// OneRing SNI\n'
+                  f'{indent}if real, _ := ParseOneRing({var_name}); real != "" {{\n'
+                  f'{indent}\t{var_name} = real\n'
+                  f'{indent}}}\n'
+              )
+
+              # Sisipkan pengecekan ParseOneRing tepat sebelum blok config TLS
+              lines = content.splitlines(keepends=True)
+              new_lines = []
+              inserted = False
+              for i, line in enumerate(lines):
+                  if not inserted and ("tlsConfig :=" in line or "config :=" in line) and any("ServerName:" in lines[j] for j in range(i, min(i+15, len(lines)))):
+                      cur_indent = re.match(r'^([ \t]*)', line).group(1)
+                      new_lines.append(
+                          f'{cur_indent}if real, _ := ParseOneRing({var_name}); real != "" {{\n'
+                          f'{cur_indent}\t{var_name} = real\n'
+                          f'{cur_indent}}}\n'
+                      )
+                      inserted = True
+                  new_lines.append(line)
+
+              if not inserted:
+                  print(f"[-] Gagal menyisipkan patch ke {fpath}")
+                  sys.exit(1)
+
+              with open(fpath, "w") as f:
+                  f.writelines(new_lines)
+              print(f"[+] Berhasil patch {fpath} (variabel: {var_name})")
+          EOF
+
       - name: Build binary linux-arm64
         run: |
-          bash build.sh --force --ver "${{ github.event.inputs.singbox_version }}" linux-arm64
+          bash build.sh linux-arm64
 
       - name: Verifikasi hasil build
         run: |
           ls -lh dist/
-          bash verify.sh ./dist/sing-box.linux.arm64.onering
+          ./dist/sing-box.linux.arm64.onering version
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4

@@ -89,19 +89,13 @@ jobs:
 
           fpath = "component/dialer/dialer.go"
           lines = open(fpath).readlines()
-          print("=== Konteks component/dialer/dialer.go sekitar baris 107 ===")
-          for idx in range(max(0, 90), min(len(lines), 125)):
-              print(f"{idx+1}: {lines[idx]}", end="")
-
           content = "".join(lines)
-          # Pastikan parameter fungsi pembungkus baris 107 memiliki nama ctx
           new_content = re.sub(
               r'func\s*\(\s*_\s+context\.Context\b',
               'func(ctx context.Context',
               content
           )
           if new_content == content:
-              # Fallback jika fungsi tanpa parameter context, ganti ctx menjadi context.Background()
               lines[106] = lines[106].replace("ctx", "context.Background()")
               new_content = "".join(lines)
 
@@ -111,11 +105,12 @@ jobs:
       - name: Build Mihomo ARM64
         run: |
           bash build.sh linux-arm64
+          mv dist/mihomo.linux.arm64.onering dist/mihomo-onering.linux.arm64
           ls -lh dist/
-          file dist/mihomo.linux.arm64.onering
+          file dist/mihomo-onering.linux.arm64
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mihomo-${{ github.event.inputs.ver }}-onering-arm64
-          path: dist/mihomo.linux.arm64.onering
+          path: dist/mihomo-onering.linux.arm64

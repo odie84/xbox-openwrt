@@ -104,6 +104,9 @@ jobs:
 
       - name: Build Mihomo ARM64
         run: |
+          VER_NUM="${{ github.event.inputs.ver }}"
+          VER_NUM="${VER_NUM#v}"
+          sed -i "s/1\.19\.29/${VER_NUM}/g" build.sh
           bash build.sh linux-arm64
           mv dist/mihomo.linux.arm64.onering dist/mihomo-onering.linux.arm64
           ls -lh dist/

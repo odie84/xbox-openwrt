@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       ver:
-        description: 'Versi tag Mihomo (default: v1.19.29)'
+        description: 'Versi tag target Mihomo (contoh: v1.19.35)'
         required: true
-        default: 'v1.19.29'
+        default: 'v1.19.35'
         type: string
 
 jobs:
@@ -33,14 +33,42 @@ jobs:
           fi
           chmod +x apply.sh build.sh verify.sh
 
+      - name: Porting Patch v1.19.29 ke Target Versi via Git Merge
+        run: |
+          TARGET_VER="${{ github.event.inputs.ver }}"
+          rm -rf mihomo
+          UP_HOST="github.com"
+          UP_PATH="MetaCubeX/mihomo.git"
+
+          # Clone riwayat dari v1.19.29 sampai target versi agar Git bisa melakukan 3-way merge
+          git clone --filter=blob:none "https://${UP_HOST}/${UP_PATH}" mihomo
+          cd mihomo
+          git config user.name "OneRing Builder"
+          git config user.email "builder@local"
+
+          # Terapkan patch pada base asli v1.19.29
+          git checkout -b onering-port v1.19.29
+          cp ../onering.go adapter/outbound/onering.go
+          git apply ../onering.patch
+          git add .
+          git commit -m "Apply OneRing v2 patch on v1.19.29"
+
+          # Gabungkan perubahan upstream menuju target versi (misal v1.19.35)
+          if ! git merge --no-edit "$TARGET_VER"; then
+            echo "=== KONFLIK DITEMUKAN SAAT PORTING KE $TARGET_VER ==="
+            git status --short
+            git diff
+            exit 1
+          fi
+
       - name: Build Mihomo ARM64
         run: |
-          bash build.sh --ver "${{ github.event.inputs.ver }}" linux-arm64
+          bash build.sh linux-arm64
           ls -lh dist/
           file dist/mihomo.linux.arm64.onering
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mihomo-onering-arm64
+          name: mihomo-${{ github.event.inputs.ver }}-onering-arm64
           path: dist/mihomo.linux.arm64.onering

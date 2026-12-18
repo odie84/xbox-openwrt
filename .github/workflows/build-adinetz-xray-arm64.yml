@@ -1,0 +1,44 @@
+name: Build adinetz Xray-core-onering ARM64
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clone repository adinetz/Xray-core-onering
+        run: |
+          HOST="github.com"
+          REPO="adinetz/Xray-core-onering.git"
+          git clone --depth 1 "https://${HOST}/${REPO}" src
+
+      - name: Setup Go sesuai go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'src/go.mod'
+
+      - name: Cek Patch OneRing & Build ARM64
+        run: |
+          cd src
+          echo "=== Cek versi Xray-core ==="
+          grep -E "version\s*=" core/core.go || true
+          echo "=== Cek implementasi OneRing di transport/internet/tls ==="
+          grep -rn -i "onering" transport/internet/tls/ || true
+
+          BUILD_TIME=$(date -u '+%Y%m%d-%H%M%S')
+          COMMIT_HASH=$(git rev-parse --short=7 HEAD)
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+            -ldflags="-X https://github.com{COMMIT_HASH}-${BUILD_TIME} -s -w -buildid=" \
+            -o ../xray-onering.linux.arm64 ./main
+
+          cd ..
+          ls -lh xray-onering.linux.arm64
+          file xray-onering.linux.arm64
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: adinetz-xray-onering-arm64
+          path: xray-onering.linux.arm64

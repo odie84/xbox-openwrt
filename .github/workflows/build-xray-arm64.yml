@@ -1,0 +1,47 @@
+name: Build Xray OneRing ARM64
+
+on:
+  workflow_dispatch:
+    inputs:
+      ver:
+        description: 'Versi tag Xray-core (default: v26.6.22)'
+        required: true
+        default: 'v26.6.22'
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Ambil kit jhopan/xray-onering
+        run: |
+          if [ ! -f "build.sh" ]; then
+            REPO_HOST="github.com"
+            REPO_PATH="jhopan/xray-onering.git"
+            git clone "https://${REPO_HOST}/${REPO_PATH}" temp_kit
+            cp -r temp_kit/* .
+            rm -rf temp_kit
+          fi
+          chmod +x apply.sh build.sh verify.sh
+
+      - name: Build Xray ARM64
+        run: |
+          bash build.sh --ver "${{ github.event.inputs.ver }}" linux-arm64
+          mv dist/xray.linux.arm64.onering dist/xray-onering.linux.arm64
+          ls -lh dist/
+          file dist/xray-onering.linux.arm64
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-${{ github.event.inputs.ver }}-onering-arm64
+          path: dist/xray-onering.linux.arm64

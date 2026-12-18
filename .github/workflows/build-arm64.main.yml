@@ -1,94 +1,43 @@
-name: Build Sing-Box OneRing ARM64
-
+name: Build ARM64 Full Tags
 on:
   workflow_dispatch:
     inputs:
-      singbox_version:
-        description: 'Versi tag sing-box (contoh: v1.14.8)'
-        required: true
+      ver:
         default: 'v1.14.8'
+        required: true
         type: string
-
 jobs:
-  build-arm64:
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
-
-      - name: Ambil kit jhopan/singbox-onering
+      - name: Prepare & Patch
         run: |
-          if [ ! -f "build.sh" ]; then
-            REPO_HOST="github.com"
-            REPO_PATH="jhopan/singbox-onering.git"
-            git clone "https://${REPO_HOST}/${REPO_PATH}" temp_kit
-            cp -r temp_kit/* .
-            rm -rf temp_kit
+          if [ ! -f "onering.go" ]; then
+            H="github.com"; P="jhopan/singbox-onering.git"
+            git clone "https://${H}/${P}" kit && cp kit/onering.go . && rm -rf kit
           fi
-          chmod +x apply.sh build.sh verify.sh
-
-      - name: Clone sing-box & Terapkan Patch OneRing untuk v1.14+
+          rm -rf sb
+          H="github.com"; P="SagerNet/sing-box.git"
+          git clone --depth 1 --branch "${{ github.event.inputs.ver }}" "https://${H}/${P}" sb
+          cp onering.go sb/common/tls/onering.go
+          python3 -c '
+          import re
+          for f in ["sb/common/tls/std_client.go", "sb/common/tls/utls_client.go"]:
+              s = open(f).read()
+              s = re.sub(r"(\bServerName\s*)(:\s*|=\s*)([^\n,]+)(,?)", r"\1\2func(x string) string { if r, _ := ParseOneRing(x); r != \"\" { return r }; return x }(\3)\4", s)
+              open(f, "w").write(s)
+          '
+      - name: Build ARM64
         run: |
-          VER="${{ github.event.inputs.singbox_version }}"
-          rm -rf sing-box
-          UPSTREAM_HOST="github.com"
-          UPSTREAM_PATH="SagerNet/sing-box.git"
-          git clone --depth 1 --branch "$VER" "https://${UPSTREAM_HOST}/${UPSTREAM_PATH}" sing-box
-          cp onering.go sing-box/common/tls/onering.go
-
-          python3 - << 'EOF'
-          import re, sys
-
-          files = [
-              "sing-box/common/tls/std_client.go",
-              "sing-box/common/tls/utls_client.go"
-          ]
-
-          for fpath in files:
-              with open(fpath, "r") as f:
-                  content = f.read()
-
-              if "ParseOneRing" in content:
-                  print(f"[*] {fpath} sudah ter-patch")
-                  continue
-
-              def repl(m):
-                  prefix, sep, expr, suffix = m.groups()
-                  return f'{prefix}{sep}func(s string) string {{ if r, _ := ParseOneRing(s); r != "" {{ return r }}; return s }}({expr}){suffix}'
-
-              new_content, count = re.subn(
-                  r'(\bServerName\s*)(:\s*|=\s*)([^\n,]+)(,?)',
-                  repl,
-                  content
-              )
-
-              if count == 0:
-                  print(f"[-] Gagal menemukan ServerName di {fpath}")
-                  sys.exit(1)
-
-              with open(fpath, "w") as f:
-                  f.write(new_content)
-              print(f"[+] Berhasil patch {fpath} ({count} lokasi)")
-          EOF
-
-      - name: Build binary linux-arm64
-        run: |
-          bash build.sh linux-arm64
-
-      - name: Verifikasi hasil build
-        run: |
-          ls -lh dist/
-          file ./dist/sing-box.linux.arm64.onering
-          sha256sum ./dist/sing-box.linux.arm64.onering
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+          mkdir -p dist && cd sb
+          TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale"
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags "$TAGS" -ldflags "-s -w -buildid=" -o ../dist/sing-box-arm64 ./cmd/sing-box
+          file ../dist/sing-box-arm64
+      - uses: actions/upload-artifact@v4
         with:
-          name: sing-box-${{ github.event.inputs.singbox_version }}-linux-arm64
-          path: dist/*arm64*
+          name: sing-box-arm64
+          path: dist/sing-box-arm64

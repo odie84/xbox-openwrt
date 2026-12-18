@@ -58,9 +58,9 @@ jobs:
                   print(f"[*] {fpath} sudah ter-patch")
                   continue
 
-              # Ubah langsung baris ServerName: <expr>, di dalam struct tls.Config / utls.Config
+              # Gunakan \b agar hanya mencocokkan field ServerName (string), bukan verifyServerName (bool)
               new_content, count = re.subn(
-                  r'(ServerName:\s*)([^\n,]+)(,)',
+                  r'(\bServerName:\s*)([^\n,]+)(,)',
                   r'\1func(s string) string { if r, _ := ParseOneRing(s); r != "" { return r }; return s }(\2)\3',
                   content
               )

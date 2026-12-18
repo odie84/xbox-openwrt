@@ -106,7 +106,9 @@ jobs:
         run: |
           VER_NUM="${{ github.event.inputs.ver }}"
           VER_NUM="${VER_NUM#v}"
+          BUILD_TIME="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
           sed -i "s/1\.19\.29/${VER_NUM}/g" build.sh
+          sed -i "s/-X \([^ ]*\)\.Version=/-X \1.BuildTime=${BUILD_TIME} -X \1.Version=/g" build.sh
           bash build.sh linux-arm64
           mv dist/mihomo.linux.arm64.onering dist/mihomo-onering.linux.arm64
           ls -lh dist/

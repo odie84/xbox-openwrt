@@ -43,9 +43,9 @@ jobs:
           TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale"
           GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags "$TAGS" \
             -ldflags "-s -w -buildid= -X https://github.com{VER_NUM}-onering" \
-            -o ../dist/sing-box-arm64 ./cmd/sing-box
-          file ../dist/sing-box-arm64
+            -o ../dist/sing-box-onering-arm64 ./cmd/sing-box
+          file ../dist/sing-box-onering-arm64
       - uses: actions/upload-artifact@v4
         with:
-          name: sing-box-arm64
-          path: dist/sing-box-arm64
+          name: sing-box-onering-arm64
+          path: dist/sing-box-onering-arm64

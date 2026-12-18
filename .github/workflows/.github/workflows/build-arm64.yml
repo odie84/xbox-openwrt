@@ -1,0 +1,39 @@
+name: Build Sing-Box OneRing ARM64
+
+on:
+  workflow_dispatch:
+    inputs:
+      singbox_version:
+        description: 'Versi tag sing-box (contoh: v1.14.8)'
+        required: true
+        default: 'v1.14.8'
+        type: string
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Build binary linux-arm64
+        run: |
+          chmod +x apply.sh build.sh verify.sh
+          bash build.sh --force --ver "${{ github.event.inputs.singbox_version }}" linux-arm64
+
+      - name: Verifikasi hasil build
+        run: |
+          ls -lh dist/
+          bash verify.sh ./dist/sing-box.linux.arm64.onering
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sing-box-${{ github.event.inputs.singbox_version }}-linux-arm64
+          path: dist/*arm64*

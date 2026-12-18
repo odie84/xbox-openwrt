@@ -20,11 +20,19 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
+          go-version: '1.25'
+
+      - name: Ambil kit jhopan/singbox-onering jika repo kosong
+        run: |
+          if [ ! -f "build.sh" ]; then
+            git clone https://github.com temp_kit
+            cp -r temp_kit/* .
+            rm -rf temp_kit
+          fi
+          chmod +x apply.sh build.sh verify.sh
 
       - name: Build binary linux-arm64
         run: |
-          chmod +x apply.sh build.sh verify.sh
           bash build.sh --force --ver "${{ github.event.inputs.singbox_version }}" linux-arm64
 
       - name: Verifikasi hasil build

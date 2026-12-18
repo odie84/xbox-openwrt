@@ -25,7 +25,9 @@ jobs:
       - name: Ambil kit jhopan/singbox-onering jika repo kosong
         run: |
           if [ ! -f "build.sh" ]; then
-            git clone https://github.com temp_kit
+            REPO_HOST="github.com"
+            REPO_PATH="jhopan/singbox-onering.git"
+            git clone "https://${REPO_HOST}/${REPO_PATH}" temp_kit
             cp -r temp_kit/* .
             rm -rf temp_kit
           fi

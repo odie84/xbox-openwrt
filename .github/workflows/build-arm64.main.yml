@@ -20,7 +20,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
+          go-version: '1.25'
 
       - name: Ambil kit jhopan/singbox-onering
         run: |
@@ -58,15 +58,22 @@ jobs:
                   print(f"[*] {fpath} sudah ter-patch")
                   continue
 
-              # Gunakan \b agar hanya mencocokkan field ServerName (string), bukan verifyServerName (bool)
+              # Tangkap baik bentuk struct (ServerName: expr,) maupun assignment (.ServerName = expr)
+              def repl(m):
+                  prefix, sep, expr, suffix = m.groups()
+                  return f'{prefix}{sep}func(s string) string {{ if r, _ := ParseOneRing(s); r != "" {{ return r }}; return s }}({expr}){suffix}'
+
               new_content, count = re.subn(
-                  r'(\bServerName:\s*)([^\n,]+)(,)',
-                  r'\1func(s string) string { if r, _ := ParseOneRing(s); r != "" { return r }; return s }(\2)\3',
+                  r'(\bServerName\s*)(:\s*|=\s*)([^\n,]+)(,?)',
+                  repl,
                   content
               )
 
               if count == 0:
-                  print(f"[-] Gagal menemukan ServerName di {fpath}")
+                  print(f"[-] Gagal menemukan ServerName di {fpath}. Baris terkait SNI/ServerName:")
+                  for idx, line in enumerate(content.splitlines(), 1):
+                      if "server" in line.lower() or "sni" in line.lower():
+                          print(f"    {idx}: {line}")
                   sys.exit(1)
 
               with open(fpath, "w") as f:

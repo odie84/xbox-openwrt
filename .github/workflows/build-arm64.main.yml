@@ -20,7 +20,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version: '1.26'
 
       - name: Ambil kit jhopan/singbox-onering
         run: |
@@ -37,7 +37,9 @@ jobs:
         run: |
           VER="${{ github.event.inputs.singbox_version }}"
           rm -rf sing-box
-          git clone --depth 1 --branch "$VER" https://github.com sing-box
+          UPSTREAM_HOST="github.com"
+          UPSTREAM_PATH="SagerNet/sing-box.git"
+          git clone --depth 1 --branch "$VER" "https://${UPSTREAM_HOST}/${UPSTREAM_PATH}" sing-box
           cp onering.go sing-box/common/tls/onering.go
 
           python3 - << 'EOF'
@@ -56,7 +58,6 @@ jobs:
                   print(f"[*] {fpath} sudah ter-patch")
                   continue
 
-              # Cari baris penetapan ServerName pada tls.Config / utls.Config
               pattern = r'([ \t]*)(ServerName:\s*([a-zA-Z0-9_.]+),)'
               match = re.search(pattern, content)
               if not match:
@@ -64,14 +65,6 @@ jobs:
                   sys.exit(1)
 
               indent, full_line, var_name = match.groups()
-              snippet = (
-                  f'{indent}// OneRing SNI\n'
-                  f'{indent}if real, _ := ParseOneRing({var_name}); real != "" {{\n'
-                  f'{indent}\t{var_name} = real\n'
-                  f'{indent}}}\n'
-              )
-
-              # Sisipkan pengecekan ParseOneRing tepat sebelum blok config TLS
               lines = content.splitlines(keepends=True)
               new_lines = []
               inserted = False

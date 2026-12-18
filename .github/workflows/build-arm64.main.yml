@@ -40,9 +40,11 @@ jobs:
           mkdir -p dist && cd sb
           VER_NUM="${{ github.event.inputs.ver }}"
           VER_NUM="${VER_NUM#v}"
+          MOD_HOST="github.com"
+          MOD_PATH="sagernet/sing-box/constant"
           TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale"
           GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags "$TAGS" \
-            -ldflags "-s -w -buildid= -X https://github.com{VER_NUM}-onering" \
+            -ldflags "-s -w -buildid= -X ${MOD_HOST}/${MOD_PATH}.Version=${VER_NUM}-onering" \
             -o ../dist/sing-box-onering-arm64 ./cmd/sing-box
           file ../dist/sing-box-onering-arm64
       - uses: actions/upload-artifact@v4

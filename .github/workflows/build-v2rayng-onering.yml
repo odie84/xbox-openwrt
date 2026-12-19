@@ -86,7 +86,8 @@ jobs:
           V2_VER=$(basename "$LATEST_URL")
           echo "[*] Building v2rayNG versi: $V2_VER"
 
-          git clone --depth 1 --branch "$V2_VER" "https://${GH}/2dust/v2rayNG.git" v2rayng
+          # Wajib --recurse-submodules agar source hev-socks5-tunnel terunduh dan ter-compile NDK
+          git clone --depth 1 --recurse-submodules --shallow-submodules --branch "$V2_VER" "https://${GH}/2dust/v2rayNG.git" v2rayng
           mkdir -p v2rayng/V2rayNG/app/libs
           cp -f libv2ray.aar v2rayng/V2rayNG/app/libs/libv2ray.aar
 
@@ -97,6 +98,9 @@ jobs:
           mkdir -p ../../dist
           find app/build/outputs/apk -name "*.apk" -exec cp {} ../../dist/ \;
           ls -lh ../../dist/
+
+          echo "=== Verifikasi pustaka native di dalam APK ==="
+          unzip -l ../../dist/*.apk | grep -E "libgojni\.so|libhev-socks5-tunnel\.so"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

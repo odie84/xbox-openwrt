@@ -108,7 +108,14 @@ jobs:
 
       - name: Build APK v2rayNG (arm64-v8a)
         run: |
-          # Hapus dependensi maven AndroidLibXrayLite agar Gradle wajib memakai libv2ray.aar lokal
+          GH="github.com"
+          # Ambil libhev-socks5-tunnel.so dari APK resmi v2rayNG versi yang sama
+          mkdir -p official_apk v2rayng/V2rayNG/app/src/main/jniLibs/arm64-v8a
+          curl -fL "https://${GH}/2dust/v2rayNG/releases/download/${{ env.V2_VER }}/v2rayNG_${{ env.V2_VER }}_arm64-v8a.apk" -o official_apk/orig.apk || \
+          curl -fL "https://${GH}/2dust/v2rayNG/releases/latest/download/v2rayNG_2.3.15_arm64-v8a.apk" -o official_apk/orig.apk
+          unzip -j official_apk/orig.apk "lib/arm64-v8a/libhev-socks5-tunnel.so" -d v2rayng/V2rayNG/app/src/main/jniLibs/arm64-v8a/
+
+          # Masukkan libv2ray.aar OneRing lokal
           sed -i '/AndroidLibXrayLite/d' v2rayng/V2rayNG/app/build.gradle.kts || true
           mkdir -p v2rayng/V2rayNG/app/libs
           cp -f libv2ray.aar v2rayng/V2rayNG/app/libs/libv2ray.aar
@@ -121,7 +128,7 @@ jobs:
           find app/build/outputs/apk -name "*arm64-v8a*.apk" -exec cp {} ../../dist/ \;
           ls -lh ../../dist/
 
-          echo "=== Verifikasi pustaka native di dalam APK arm64-v8a ==="
+          echo "=== Verifikasi kedua library .so ada di dalam APK ==="
           unzip -l ../../dist/*arm64-v8a*.apk | grep -E "libgojni\.so|libhev-socks5-tunnel\.so"
 
       - name: Upload APK Artifact

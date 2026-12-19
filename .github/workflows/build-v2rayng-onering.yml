@@ -1,0 +1,108 @@
+name: Build v2rayNG OneRing APK (arm64-v8a)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-v2rayng:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Java 17 & Android SDK/NDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK r27c
+        run: |
+          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - name: Clone AndroidLibXrayLite, Xray-core & Patch Kit
+        run: |
+          GH="github.com"
+          git clone --depth 1 "https://${GH}/2dust/AndroidLibXrayLite.git" liblite
+          git clone --depth 1 "https://${GH}/jhopan/xray-onering.git" kit
+
+          # Ambil versi Xray-core yang dipakai oleh AndroidLibXrayLite
+          XR_VER=$(grep "https://github.com" liblite/go.mod | awk '{print $2}')
+          echo "[*] Versi Xray-core di AndroidLibXrayLite: $XR_VER"
+          git clone --depth 1 --branch "$XR_VER" "https://${GH}/XTLS/Xray-core.git" Xray-core
+
+          # Terapkan patch OneRing ke Xray-core
+          cp kit/onering.go Xray-core/transport/internet/tls/onering.go || true
+          (cd kit && bash apply.sh "${XR_VER#v}")
+          if [ -d "kit/Xray-core" ]; then
+            rm -rf Xray-core && mv kit/Xray-core Xray-core
+          fi
+
+          # Terapkan patch gRPC :authority OneRing
+          python3 - << 'EOF'
+          import glob, re
+          patched = 0
+          for path in glob.glob("Xray-core/transport/internet/grpc/**/*.go", recursive=True):
+              s = open(path).read()
+              m = re.search(r'\b([a-zA-Z0-9_]+)\.Authority\b', s)
+              if m and "tlsConfig" in s:
+                  var_name = m.group(1)
+                  s_new, n = re.subn(
+                      rf'\b{var_name}\.Authority\b',
+                      f'func() string {{ if {var_name}.Authority != "" {{ return {var_name}.Authority }}; if tlsConfig != nil && strings.HasPrefix(tlsConfig.ServerName, "onering:") {{ p := strings.Split(tlsConfig.ServerName, ":"); if len(p) >= 2 && p[1] != "" {{ return p[1] }} }}; return "" }}()',
+                      s
+                  )
+                  if n > 0:
+                      if '"strings"' not in s_new:
+                          s_new = s_new.replace('import (\n', 'import (\n\t"strings"\n', 1)
+                      open(path, "w").write(s_new)
+                      patched += n
+          print(f"[+] Total patched gRPC Authority: {patched}")
+          EOF
+
+          # Arahkan AndroidLibXrayLite ke Xray-core lokal yang sudah ter-patch
+          cd liblite
+          go mod edit -replace https://github.com
+          go mod tidy
+
+      - name: Setup Go sesuai liblite/go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'liblite/go.mod'
+
+      - name: Compile libv2ray.aar (Android ARM64)
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          gomobile init
+
+          cd liblite
+          gomobile bind -v -androidapi 21 -target=android/arm64 -trimpath -ldflags="-s -w -buildid=" -o ../libv2ray.aar ./
+          ls -lh ../libv2ray.aar
+
+      - name: Clone & Build APK v2rayNG (arm64-v8a)
+        run: |
+          GH="github.com"
+          LATEST_URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://${GH}/2dust/v2rayNG/releases/latest")
+          V2_VER=$(basename "$LATEST_URL")
+          echo "[*] Building v2rayNG versi: $V2_VER"
+
+          git clone --depth 1 --branch "$V2_VER" "https://${GH}/2dust/v2rayNG.git" v2rayng
+          mkdir -p v2rayng/V2rayNG/app/libs
+          cp -f libv2ray.aar v2rayng/V2rayNG/app/libs/libv2ray.aar
+
+          cd v2rayng/V2rayNG
+          chmod +x gradlew
+          ./gradlew assembleArm64Release --no-daemon
+
+          mkdir -p ../../dist
+          find app/build/outputs/apk -name "*.apk" -exec cp {} ../../dist/ \;
+          ls -lh ../../dist/
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2rayNG-onering-arm64-apk
+          path: dist/*.apk

@@ -96,14 +96,14 @@ jobs:
           ./gradlew assemblePlayDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:+UseParallelGC"
 
           mkdir -p ../../dist
-          find app/build/outputs/apk -name "*.apk" -exec cp {} ../../dist/ \;
+          find app/build/outputs/apk -name "*arm64-v8a*.apk" -exec cp {} ../../dist/ \;
           ls -lh ../../dist/
 
-          echo "=== Verifikasi pustaka native di dalam APK ==="
-          unzip -l ../../dist/*.apk | grep -E "libgojni\.so|libhev-socks5-tunnel\.so"
+          echo "=== Verifikasi pustaka native di dalam APK arm64-v8a ==="
+          unzip -l ../../dist/*arm64-v8a*.apk | grep -E "libgojni\.so|libhev-socks5-tunnel\.so"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: v2rayNG-onering-arm64-apk
-          path: dist/*.apk
+          name: v2rayNG-2.3.15-onering-arm64
+          path: dist/*arm64-v8a*.apk

@@ -2,6 +2,12 @@ name: Build v2rayNG OneRing APK (arm64-v8a)
 
 on:
   workflow_dispatch:
+    inputs:
+      ver:
+        description: 'Versi tag v2rayNG (misal 2.4.7 atau ketik latest)'
+        required: true
+        default: '2.4.7'
+        type: string
 
 jobs:
   build-v2rayng:
@@ -82,11 +88,13 @@ jobs:
       - name: Clone & Build APK v2rayNG (arm64-v8a)
         run: |
           GH="github.com"
-          LATEST_URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://${GH}/2dust/v2rayNG/releases/latest")
-          V2_VER=$(basename "$LATEST_URL")
+          V2_VER="${{ github.event.inputs.ver }}"
+          if [ "$V2_VER" = "latest" ] || [ -z "$V2_VER" ]; then
+            V2_VER=$(git ls-remote --tags --refs "https://${GH}/2dust/v2rayNG.git" | awk -F/ '{print $NF}' | sort -V | tail -n 1)
+          fi
+          echo "V2_VER=$V2_VER" >> $GITHUB_ENV
           echo "[*] Building v2rayNG versi: $V2_VER"
 
-          # Wajib --recurse-submodules agar source hev-socks5-tunnel terunduh dan ter-compile NDK
           git clone --depth 1 --recurse-submodules --shallow-submodules --branch "$V2_VER" "https://${GH}/2dust/v2rayNG.git" v2rayng
           mkdir -p v2rayng/V2rayNG/app/libs
           cp -f libv2ray.aar v2rayng/V2rayNG/app/libs/libv2ray.aar
@@ -105,5 +113,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: v2rayNG-2.3.15-onering-arm64
+          name: v2rayNG-${{ env.V2_VER }}-onering-arm64
           path: dist/*arm64-v8a*.apk

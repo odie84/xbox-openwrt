@@ -91,10 +91,8 @@ jobs:
           cp -f libv2ray.aar v2rayng/V2rayNG/app/libs/libv2ray.aar
 
           cd v2rayng/V2rayNG
-          # Gunakan debug signing config untuk release agar APK langsung siap instal di Android
-          sed -i 's/signingConfig = signingConfigs.getByName("release")/signingConfig = signingConfigs.getByName("debug")/g' app/build.gradle.kts || true
           chmod +x gradlew
-          ./gradlew assemblePlayRelease --no-daemon
+          ./gradlew assemblePlayDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:+UseParallelGC"
 
           mkdir -p ../../dist
           find app/build/outputs/apk -name "*.apk" -exec cp {} ../../dist/ \;

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ver:
-        description: 'Versi tag Xray-core (ketik latest atau misal v26.11.9)'
+        description: 'Versi tag Xray-core'
         required: true
         default: 'latest'
         type: string
@@ -30,20 +30,17 @@ jobs:
           echo "TARGET_VER=$TARGET_VER" >> $GITHUB_ENV
           echo "[*] Building Xray-core versi: $TARGET_VER"
 
-          XR_HOST="github.com"
-          XR_REPO="XTLS/Xray-core.git"
-          git clone --depth 1 --branch "$TARGET_VER" "https://${XR_HOST}/${XR_REPO}" src
-          bash kit/apply.sh src
+          # apply.sh menerima versi tanpa huruf v (misal 26.11.9) dan menghasilkan folder Xray-core
+          bash kit/apply.sh "${TARGET_VER#v}"
 
           python3 - << 'EOF'
           import glob, re
 
-          # Patch gRPC :authority di transport/internet/grpc/*.go agar otomatis memakai domain REAL dari onering:REAL:BUG
+          # Patch gRPC :authority di Xray-core/transport/internet/grpc/*.go agar otomatis memakai domain REAL dari onering:REAL:BUG
           patched = 0
-          for path in glob.glob("src/transport/internet/grpc/*.go"):
+          for path in glob.glob("Xray-core/transport/internet/grpc/*.go"):
               s = open(path).read()
               if "grpcSettings" in s and "Authority" in s:
-                  # Ganti akses grpcSettings.Authority dengan helper yang mengecek tlsConfig.ServerName
                   s_new, n = re.subn(
                       r'\bgrpcSettings\.Authority\b',
                       'func() string { if grpcSettings.Authority != "" { return grpcSettings.Authority }; if tlsConfig != nil && strings.HasPrefix(tlsConfig.ServerName, "onering:") { p := strings.Split(tlsConfig.ServerName, ":"); if len(p) >= 2 && p[1] != "" { return p[1] } }; return "" }()',
@@ -55,17 +52,17 @@ jobs:
                       open(path, "w").write(s_new)
                       patched += n
                       print(f"[+] Patched {n} occurrence(s) of grpcSettings.Authority in {path}")
-          assert patched >= 1, "Gagal menemukan grpcSettings.Authority di transport/internet/grpc/*.go!"
+          assert patched >= 1, "Gagal menemukan grpcSettings.Authority di Xray-core/transport/internet/grpc/*.go!"
           EOF
 
       - name: Setup Go sesuai go.mod
         uses: actions/setup-go@v5
         with:
-          go-version-file: 'src/go.mod'
+          go-version-file: 'Xray-core/go.mod'
 
       - name: Build ARM64
         run: |
-          mkdir -p dist && cd src
+          mkdir -p dist && cd Xray-core
           BUILD_TIME="$(date -u '+%Y%m%d-%H%M%S')"
           COMMIT_HASH="$(git rev-parse --short=7 HEAD)"
           MOD_HOST="github.com"

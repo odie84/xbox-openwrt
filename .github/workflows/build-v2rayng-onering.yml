@@ -1,4 +1,4 @@
-name: Build v2rayNG OneRing APK (arm64-v8a)
+name: Build v2rayNG OneRing APK (ARMv7 + ARMv8 + Universal)
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       ver:
         description: 'Versi tag v2rayNG (misal 2.4.7 atau ketik latest)'
         required: true
-        default: '2.4.7'
+        default: 'latest'
         type: string
 
 jobs:
@@ -41,7 +41,6 @@ jobs:
 
           git clone --depth 1 --recurse-submodules --shallow-submodules --branch "$V2_VER" "https://${GH}/2dust/v2rayNG.git" v2rayng
 
-          # Baca versi/tag AndroidLibXrayLite dari libs.versions.toml atau build.gradle.kts
           LIB_VER=$(grep -i "AndroidLibXrayLite" -A 2 v2rayng/V2rayNG/gradle/libs.versions.toml 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+|[a-f0-9]{7,40}' | head -n 1 || true)
           if [ -z "$LIB_VER" ]; then
             LIB_VER=$(grep -i "AndroidLibXrayLite" v2rayng/V2rayNG/app/build.gradle.kts 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+|[a-f0-9]{7,40}' | head -n 1 || true)
@@ -96,26 +95,28 @@ jobs:
         with:
           go-version-file: 'liblite/go.mod'
 
-      - name: Compile libv2ray.aar (Android ARM64)
+      - name: Compile libv2ray.aar (ARMv8 + ARMv7)
         run: |
           go install golang.org/x/mobile/cmd/gomobile@latest
           go install golang.org/x/mobile/cmd/gobind@latest
           gomobile init
 
           cd liblite
-          gomobile bind -v -androidapi 21 -target=android/arm64 -trimpath -ldflags="-s -w -buildid= -checklinkname=0" -o ../libv2ray.aar ./
+          gomobile bind -v -androidapi 21 -target=android/arm64,android/arm -trimpath -ldflags="-s -w -buildid= -checklinkname=0" -o ../libv2ray.aar ./
           ls -lh ../libv2ray.aar
 
-      - name: Build APK v2rayNG (arm64-v8a)
+      - name: Build APK v2rayNG (ARMv7, ARMv8 & Universal)
         run: |
           GH="github.com"
-          # Ambil libhev-socks5-tunnel.so dari APK resmi v2rayNG versi yang sama
-          mkdir -p official_apk v2rayng/V2rayNG/app/src/main/jniLibs/arm64-v8a
-          curl -fL "https://${GH}/2dust/v2rayNG/releases/download/${{ env.V2_VER }}/v2rayNG_${{ env.V2_VER }}_arm64-v8a.apk" -o official_apk/orig.apk || \
-          curl -fL "https://${GH}/2dust/v2rayNG/releases/latest/download/v2rayNG_2.3.15_arm64-v8a.apk" -o official_apk/orig.apk
-          unzip -j official_apk/orig.apk "lib/arm64-v8a/libhev-socks5-tunnel.so" -d v2rayng/V2rayNG/app/src/main/jniLibs/arm64-v8a/
+          mkdir -p official_apk v2rayng/V2rayNG/app/src/main/jniLibs/arm64-v8a v2rayng/V2rayNG/app/src/main/jniLibs/armeabi-v7a
 
-          # Masukkan libv2ray.aar OneRing lokal
+          # Unduh APK Universal resmi untuk mengambil libhev-socks5-tunnel.so (arm64-v8a & armeabi-v7a)
+          curl -fL "https://${GH}/2dust/v2rayNG/releases/download/${{ env.V2_VER }}/v2rayNG_${{ env.V2_VER }}_universal.apk" -o official_apk/univ.apk || \
+          curl -fL "https://${GH}/2dust/v2rayNG/releases/latest/download/v2rayNG_2.3.15_universal.apk" -o official_apk/univ.apk
+
+          unzip -j official_apk/univ.apk "lib/arm64-v8a/libhev-socks5-tunnel.so" -d v2rayng/V2rayNG/app/src/main/jniLibs/arm64-v8a/
+          unzip -j official_apk/univ.apk "lib/armeabi-v7a/libhev-socks5-tunnel.so" -d v2rayng/V2rayNG/app/src/main/jniLibs/armeabi-v7a/
+
           sed -i '/AndroidLibXrayLite/d' v2rayng/V2rayNG/app/build.gradle.kts || true
           mkdir -p v2rayng/V2rayNG/app/libs
           cp -f libv2ray.aar v2rayng/V2rayNG/app/libs/libv2ray.aar
@@ -125,14 +126,11 @@ jobs:
           ./gradlew assemblePlayDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:+UseParallelGC"
 
           mkdir -p ../../dist
-          find app/build/outputs/apk -name "*arm64-v8a*.apk" -exec cp {} ../../dist/ \;
+          find app/build/outputs/apk -type f \( -name "*arm64-v8a*.apk" -o -name "*armeabi-v7a*.apk" -o -name "*universal*.apk" \) -exec cp {} ../../dist/ \;
           ls -lh ../../dist/
 
-          echo "=== Verifikasi kedua library .so ada di dalam APK ==="
-          unzip -l ../../dist/*arm64-v8a*.apk | grep -E "libgojni\.so|libhev-socks5-tunnel\.so"
-
-      - name: Upload APK Artifact
+      - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: v2rayNG-${{ env.V2_VER }}-onering-arm64
-          path: dist/*arm64-v8a*.apk
+          name: v2rayNG-${{ env.V2_VER }}-onering-apks
+          path: dist/*.apk

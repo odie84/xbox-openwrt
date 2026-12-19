@@ -76,7 +76,7 @@ jobs:
           gomobile init
 
           cd liblite
-          gomobile bind -v -androidapi 21 -target=android/arm64 -trimpath -ldflags="-s -w -buildid=" -o ../libv2ray.aar ./
+          gomobile bind -v -androidapi 21 -target=android/arm64 -trimpath -ldflags="-s -w -buildid= -checklinkname=0" -o ../libv2ray.aar ./
           ls -lh ../libv2ray.aar
 
       - name: Clone & Build APK v2rayNG (arm64-v8a)

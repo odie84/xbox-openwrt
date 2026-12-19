@@ -29,10 +29,33 @@ jobs:
           "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           echo "ANDROID_NDK_HOME=$SDK_DIR/ndk/27.2.12479018" >> $GITHUB_ENV
 
-      - name: Clone AndroidLibXrayLite, Xray-core & Patch Kit
+      - name: Clone v2rayNG & Deteksi Versi AndroidLibXrayLite yang Cocok
         run: |
           GH="github.com"
-          git clone --depth 1 "https://${GH}/2dust/AndroidLibXrayLite.git" liblite
+          V2_VER="${{ github.event.inputs.ver }}"
+          if [ "$V2_VER" = "latest" ] || [ -z "$V2_VER" ]; then
+            V2_VER=$(git ls-remote --tags --refs "https://${GH}/2dust/v2rayNG.git" | awk -F/ '{print $NF}' | sort -V | tail -n 1)
+          fi
+          echo "V2_VER=$V2_VER" >> $GITHUB_ENV
+          echo "[*] Cloning v2rayNG versi: $V2_VER"
+
+          git clone --depth 1 --recurse-submodules --shallow-submodules --branch "$V2_VER" "https://${GH}/2dust/v2rayNG.git" v2rayng
+
+          # Baca versi/tag AndroidLibXrayLite dari libs.versions.toml atau build.gradle.kts
+          LIB_VER=$(grep -i "AndroidLibXrayLite" -A 2 v2rayng/V2rayNG/gradle/libs.versions.toml 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+|[a-f0-9]{7,40}' | head -n 1 || true)
+          if [ -z "$LIB_VER" ]; then
+            LIB_VER=$(grep -i "AndroidLibXrayLite" v2rayng/V2rayNG/app/build.gradle.kts 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+|[a-f0-9]{7,40}' | head -n 1 || true)
+          fi
+          echo "[*] Versi AndroidLibXrayLite terdeteksi: ${LIB_VER:-main}"
+
+          git clone "https://${GH}/2dust/AndroidLibXrayLite.git" liblite
+          if [ -n "$LIB_VER" ]; then
+            (cd liblite && git checkout "$LIB_VER" || git checkout "v$LIB_VER" || true)
+          fi
+
+      - name: Patch Xray-core (OneRing SNI + gRPC Authority)
+        run: |
+          GH="github.com"
           git clone --depth 1 "https://${GH}/jhopan/xray-onering.git" kit
 
           XR_MOD="${GH}/xtls/xray-core"
@@ -43,7 +66,6 @@ jobs:
           (cd kit && bash apply.sh "${XR_VER#v}")
           mv kit/Xray-core Xray-core
 
-          # Terapkan patch gRPC :authority OneRing
           python3 - << 'EOF'
           import glob, re
           patched = 0
@@ -65,7 +87,6 @@ jobs:
           print(f"[+] Total patched gRPC Authority: {patched}")
           EOF
 
-          # Arahkan AndroidLibXrayLite ke Xray-core lokal yang sudah ter-patch
           cd liblite
           go mod edit -replace "${XR_MOD}=../Xray-core"
           go mod tidy
@@ -85,17 +106,10 @@ jobs:
           gomobile bind -v -androidapi 21 -target=android/arm64 -trimpath -ldflags="-s -w -buildid= -checklinkname=0" -o ../libv2ray.aar ./
           ls -lh ../libv2ray.aar
 
-      - name: Clone & Build APK v2rayNG (arm64-v8a)
+      - name: Build APK v2rayNG (arm64-v8a)
         run: |
-          GH="github.com"
-          V2_VER="${{ github.event.inputs.ver }}"
-          if [ "$V2_VER" = "latest" ] || [ -z "$V2_VER" ]; then
-            V2_VER=$(git ls-remote --tags --refs "https://${GH}/2dust/v2rayNG.git" | awk -F/ '{print $NF}' | sort -V | tail -n 1)
-          fi
-          echo "V2_VER=$V2_VER" >> $GITHUB_ENV
-          echo "[*] Building v2rayNG versi: $V2_VER"
-
-          git clone --depth 1 --recurse-submodules --shallow-submodules --branch "$V2_VER" "https://${GH}/2dust/v2rayNG.git" v2rayng
+          # Hapus dependensi maven AndroidLibXrayLite agar Gradle wajib memakai libv2ray.aar lokal
+          sed -i '/AndroidLibXrayLite/d' v2rayng/V2rayNG/app/build.gradle.kts || true
           mkdir -p v2rayng/V2rayNG/app/libs
           cp -f libv2ray.aar v2rayng/V2rayNG/app/libs/libv2ray.aar
 

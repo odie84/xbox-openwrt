@@ -30,8 +30,9 @@ jobs:
           git clone --depth 1 "https://${GH}/jhopan/xray-onering.git" kit
 
           XR_MOD="${GH}/xtls/xray-core"
-          XR_VER=$(grep "$XR_MOD" liblite/go.mod | awk '{print $2}')
-          echo "[*] Versi Xray-core di AndroidLibXrayLite: $XR_VER"
+          LATEST_URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://${GH}/XTLS/Xray-core/releases/latest")
+          XR_VER=$(basename "$LATEST_URL")
+          echo "[*] Menggunakan rilis Xray-core: $XR_VER"
 
           (cd kit && bash apply.sh "${XR_VER#v}")
           mv kit/Xray-core Xray-core

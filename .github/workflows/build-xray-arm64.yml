@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       ver:
-        description: 'Versi tag Xray-core (default: v26.6.22)'
+        description: 'Versi tag Xray-core (ketik latest atau misal v26.11.9)'
         required: true
-        default: 'v26.6.22'
+        default: 'latest'
         type: string
 
 jobs:
@@ -14,34 +14,69 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Clone & Patch Xray-core (TLS + gRPC Authority)
+        run: |
+          KIT_HOST="github.com"
+          KIT_REPO="jhopan/xray-onering.git"
+          git clone --depth 1 "https://${KIT_HOST}/${KIT_REPO}" kit
 
-      - name: Setup Go 1.26
+          TARGET_VER="${{ github.event.inputs.ver }}"
+          if [ "$TARGET_VER" = "latest" ] || [ -z "$TARGET_VER" ]; then
+            UP_HOST="github.com"
+            UP_REPO="XTLS/Xray-core"
+            LATEST_URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://${UP_HOST}/${UP_REPO}/releases/latest")
+            TARGET_VER=$(basename "$LATEST_URL")
+          fi
+          echo "TARGET_VER=$TARGET_VER" >> $GITHUB_ENV
+          echo "[*] Building Xray-core versi: $TARGET_VER"
+
+          XR_HOST="github.com"
+          XR_REPO="XTLS/Xray-core.git"
+          git clone --depth 1 --branch "$TARGET_VER" "https://${XR_HOST}/${XR_REPO}" src
+          bash kit/apply.sh src
+
+          python3 - << 'EOF'
+          import glob, re
+
+          # Patch gRPC :authority di transport/internet/grpc/*.go agar otomatis memakai domain REAL dari onering:REAL:BUG
+          patched = 0
+          for path in glob.glob("src/transport/internet/grpc/*.go"):
+              s = open(path).read()
+              if "grpcSettings" in s and "Authority" in s:
+                  # Ganti akses grpcSettings.Authority dengan helper yang mengecek tlsConfig.ServerName
+                  s_new, n = re.subn(
+                      r'\bgrpcSettings\.Authority\b',
+                      'func() string { if grpcSettings.Authority != "" { return grpcSettings.Authority }; if tlsConfig != nil && strings.HasPrefix(tlsConfig.ServerName, "onering:") { p := strings.Split(tlsConfig.ServerName, ":"); if len(p) >= 2 && p[1] != "" { return p[1] } }; return "" }()',
+                      s
+                  )
+                  if n > 0:
+                      if '"strings"' not in s_new:
+                          s_new = s_new.replace('import (\n', 'import (\n\t"strings"\n', 1)
+                      open(path, "w").write(s_new)
+                      patched += n
+                      print(f"[+] Patched {n} occurrence(s) of grpcSettings.Authority in {path}")
+          assert patched >= 1, "Gagal menemukan grpcSettings.Authority di transport/internet/grpc/*.go!"
+          EOF
+
+      - name: Setup Go sesuai go.mod
         uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
+          go-version-file: 'src/go.mod'
 
-      - name: Ambil kit jhopan/xray-onering
+      - name: Build ARM64
         run: |
-          if [ ! -f "build.sh" ]; then
-            REPO_HOST="github.com"
-            REPO_PATH="jhopan/xray-onering.git"
-            git clone "https://${REPO_HOST}/${REPO_PATH}" temp_kit
-            cp -r temp_kit/* .
-            rm -rf temp_kit
-          fi
-          chmod +x apply.sh build.sh verify.sh
-
-      - name: Build Xray ARM64
-        run: |
-          bash build.sh --ver "${{ github.event.inputs.ver }}" linux-arm64
-          mv dist/xray.linux.arm64.onering dist/xray-onering.linux.arm64
-          ls -lh dist/
-          file dist/xray-onering.linux.arm64
+          mkdir -p dist && cd src
+          BUILD_TIME="$(date -u '+%Y%m%d-%H%M%S')"
+          COMMIT_HASH="$(git rev-parse --short=7 HEAD)"
+          MOD_HOST="github.com"
+          MOD_PATH="xtls/xray-core/core.build"
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+            -ldflags "-X ${MOD_HOST}/${MOD_PATH}=${COMMIT_HASH}-${BUILD_TIME} -s -w -buildid=" \
+            -o ../dist/xray-onering.linux.arm64 ./main
+          file ../dist/xray-onering.linux.arm64
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: xray-${{ github.event.inputs.ver }}-onering-arm64
+          name: xray-${{ env.TARGET_VER }}-onering-arm64
           path: dist/xray-onering.linux.arm64

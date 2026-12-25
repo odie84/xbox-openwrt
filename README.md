@@ -34,7 +34,7 @@
 Jalankan perintah berikut melalui terminal SSH router OpenWrt Anda:
 
 ```sh
-wget -O /tmp/install.sh https://githubusercontent.com && sh /tmp/install.sh
+wget -O /tmp/install.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh && sh /tmp/install.sh
 ```
 
 Setelah instalasi selesai, buka menu **System -> Core Updater** di Web UI untuk mengunduh binary **Sing-box** dan **Mihomo** (atau core lain yang diinginkan).
@@ -47,7 +47,7 @@ opkg update && opkg install uhttpd uhttpd-mod-ubus php8 php8-cgi php8-cli php8-m
 ```
 
 #### B. Pasang Paket X-box (`aarch64_generic`)
-Unduh file `xbox_0.1.1-r8_aarch64_generic.ipk` dari halaman [GitHub Releases](https://github.com), lalu jalankan:
+Unduh file `xbox_0.1.1-r8_aarch64_generic.ipk` dari halaman [GitHub Releases](https://github.com/odie84/xbox-openwrt/releases), lalu jalankan:
 
 ```sh
 opkg install /tmp/xbox_0.1.1-r8_aarch64_generic.ipk
@@ -59,7 +59,7 @@ Setelah instalasi selesai, buka browser dan akses:
 
 ### 3. X-box Bento (`/www/xbox-bento/`) — *Versi Arsip*
 ```sh
-wget -O /tmp/install_bento.sh https://githubusercontent.com && sh /tmp/install_bento.sh
+wget -O /tmp/install_bento.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install_bento.sh && sh /tmp/install_bento.sh
 ```
 
 ---
@@ -68,7 +68,7 @@ wget -O /tmp/install_bento.sh https://githubusercontent.com && sh /tmp/install_b
 
 * **Jika diinstal via `install.sh`:**
   ```sh
-  wget -O /tmp/uninstall.sh https://githubusercontent.com && sh /tmp/uninstall.sh
+  wget -O /tmp/uninstall.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/uninstall.sh && sh /tmp/uninstall.sh
   ```
 * **Jika diinstal via paket `.ipk`:**
   ```sh

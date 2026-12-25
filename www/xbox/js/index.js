@@ -62,13 +62,17 @@ createApp({
         temp: {
           mode: 0,
           profile: "",
-          modes: [
+                    modes: [
             { value: 0, name: "sing-box" },
             { value: 1, name: "sing-box-ebpf" },
-            { value: 2, name: "mihomo" },
-            { value: 3, name: "xray" },
-            { value: 4, name: "xray-onering" },
-            { value: 5, name: "meow" },
+            { value: 2, name: "sing-box-onering" },
+            { value: 3, name: "mihomo" },
+            { value: 4, name: "mihomo-ebpf" },
+            { value: 5, name: "mihomo-onering" },
+            { value: 6, name: "xray" },
+            { value: 7, name: "xray-ebpf" },
+            { value: 8, name: "xray-onering" },
+            { value: 9, name: "meow" },
           ],
         },
       },
@@ -128,13 +132,17 @@ createApp({
       return "text-danger";
     },
     activeCoreName() {
-      const m = {
+            const m = {
         0: "sing-box",
         1: "sing-box-ebpf",
-        2: "mihomo",
-        3: "xray",
-        4: "xray-onering",
-        5: "meow",
+        2: "sing-box-onering",
+        3: "mihomo",
+        4: "mihomo-ebpf",
+        5: "mihomo-onering",
+        6: "xray",
+        7: "xray-ebpf",
+        8: "xray-onering",
+        9: "meow",
       };
       return m[Number(this.config.mode)] || "sing-box";
     },
@@ -150,23 +158,27 @@ createApp({
   },
   watch: {
     "config.mode"(mode) {
-      if (Number(mode) === 3 || Number(mode) === 4) { this.config.dns_mode = "redir-host"; }
+      if ([1, 4, 6, 7, 8].includes(Number(mode))) { this.config.dns_mode = "redir-host"; }
       if (this.isInitialLoad) return;
       this.isSyncingMode = true;
       this.getProfiles(mode)
         .then(() => this.getCoreLog())
         .then(() => this.applyConfig())
         .then(() => {
-          const nameMap = {
+                    const nameMap = {
             0: "Sing-Box",
             1: "Sing-Box eBPF",
-            2: "Mihomo",
-            3: "Xray-core",
-            4: "Xray-Onering",
-            5: "Meow (Rust)",
+            2: "Sing-Box OneRing",
+            3: "Mihomo",
+            4: "Mihomo eBPF",
+            5: "Mihomo OneRing",
+            6: "Xray-core",
+            7: "Xray eBPF",
+            8: "Xray OneRing",
+            9: "Meow (Rust)",
           };
           const coreName = nameMap[Number(mode)] || "Sing-Box";
-          if (Number(mode) === 1) {
+          if ([1, 4, 7].includes(Number(mode))) {
             this.config.network_mode = "ebpf";
           } else if (this.config.network_mode === "ebpf") {
             this.config.network_mode = "tproxy";
@@ -228,7 +240,7 @@ createApp({
         return;
       }
       this.isRestarting = true;
-      this.showToast("Merestart layanan...", "info");
+      this.wan_ip = "-"; this.wan_country = ""; this.wan_isp = "-"; this.pingMs = null; this.showToast("Merestart layanan...", "info");
       this.applyConfig()
         .then(() => axios.post("api.php", { action: "restart_xbox" }))
         .then(() => {
@@ -257,7 +269,7 @@ createApp({
           );
           return;
         }
-        this.showToast("Memulai layanan...", "info");
+        this.wan_ip = "-"; this.wan_country = ""; this.wan_isp = "-"; this.pingMs = null; this.showToast("Memulai layanan...", "info");
         this.applyConfig()
           .then(() => axios.post("api.php", { action: "start_xbox" }))
           .then(() => {
@@ -346,18 +358,22 @@ createApp({
           return d;
         });
     },
-    getWanIp(retry = 0) {
-      if (this.isCheckingIp) return;
+    getWanIp(retryArg = 0, forceCheck = false) {
+      const isManualClick = typeof retryArg === "object" && retryArg !== null;
+      const retry = typeof retryArg === "number" ? retryArg : 0;
+      if (this.isCheckingIp && !forceCheck && !isManualClick) return;
       this.isCheckingIp = true;
       const scheduleRetry = () => {
         if (retry < 3) {
           setTimeout(() => {
-            this.getWanIp(retry + 1);
-          }, 2000);
+            this.getWanIp(retry + 1, true);
+          }, 1500);
         }
       };
+      const payload = { action: "check_ip" };
+      if (isManualClick || forceCheck || retry > 0) payload.force = 1;
       axios
-        .post("api.php", { action: "check_ip" }, { timeout: 6000 })
+        .post("api.php", payload, { timeout: 9000 })
         .then((res) => {
           this.isCheckingIp = false;
           if (
@@ -385,12 +401,14 @@ createApp({
         const d = res.data.data;
         this.status = Number(d.status) === 2 || Number(d.status) === 1;
         const prevConn = this.connection;
+        const prevLog = this.log || "";
+        const nextLog = d.log || "";
         this.connection = Number(d.status);
-        if (prevConn !== 2 && this.connection === 2) {
-          setTimeout(() => {
-            this.getWanIp();
-            this.checkPing();
-          }, 600);
+        const justConnected = prevConn !== 2 && this.connection === 2;
+        const logJustConnected = !/is connected\./i.test(prevLog) && /is connected\./i.test(nextLog);
+        if (justConnected || logJustConnected) {
+          this.getWanIp(0, true);
+          this.checkPing();
         }
         if (d.dns_mode) this.dns_mode = d.dns_mode;
         if (d.quic) this.quic_status = d.quic;
@@ -406,8 +424,8 @@ createApp({
           this.connected.minutes = 0;
           this.connected.seconds = 0;
         }
-        const isFirstLog = !this.log;
-        this.log = d.log || "";
+        const isFirstLog = !prevLog;
+        this.log = nextLog;
         if (d.total_data) {
           this.total_data.tx = d.total_data.tx;
           this.total_data.rx = d.total_data.rx;
@@ -593,16 +611,20 @@ createApp({
         const mode = Number(res.tunnel.mode) || 0;
         this.config.mode = mode;
         if (res.network_mode) this.config.network_mode = res.network_mode;
-        if (Number(this.config.mode) === 3 || Number(this.config.mode) === 4) { this.config.dns_mode = "redir-host"; } else if (res.dns_mode) { this.config.dns_mode = res.dns_mode; }
+        if ([1, 4, 6, 7, 8].includes(Number(this.config.mode))) { this.config.dns_mode = "redir-host"; } else if (res.dns_mode) { this.config.dns_mode = res.dns_mode; }
         else if (res.tunnel && res.tunnel.network_mode)
           this.config.network_mode = res.tunnel.network_mode;
-        const coreMap = {
+                const coreMap = {
           0: "sing-box",
           1: "sing-box-ebpf",
-          2: "mihomo",
-          3: "xray",
-          4: "xray-onering",
-          5: "meow",
+          2: "sing-box-onering",
+          3: "mihomo",
+          4: "mihomo-ebpf",
+          5: "mihomo-onering",
+          6: "xray",
+          7: "xray-ebpf",
+          8: "xray-onering",
+          9: "meow",
         };
         const activeKey = coreMap[mode] || "sing-box";
         if (res.tunnel.profile && res.tunnel.profile[activeKey]) {

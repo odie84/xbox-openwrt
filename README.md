@@ -8,17 +8,17 @@
 
 | Fitur | X-box Classic (Aktif) | X-box Bento (Arsip / Legacy) |
 | :--- | :--- | :--- |
-| **Status Pengembangan** | **Aktif (v0.1.1-r7)** | Diarsipkan (Tidak ada pembaruan baru) |
+| **Status Pengembangan** | **Aktif (v0.1.1-r8)** | Diarsipkan (Tidak ada pembaruan baru) |
 | **Direktori Web** | `/www/xbox/` | `/www/xbox-bento/` |
 | **Alamat Akses** | `http://<IP-Router>/xbox/` | `http://<IP-Router>/xbox-bento/` |
-| **Tag Rilis GitHub** | `xbox-0.1.1-r7` | `xbox-bento-0.1.0-r2` |
+| **Tag Rilis GitHub** | `xbox-0.1.1-r8` | `xbox-bento-0.1.0-r2` |
 | **Inti Proxy** | Sing-box & Mihomo | Sing-box & Mihomo |
 
 ---
 
 ## Fitur Utama (X-box Classic)
 
-* **Multi Core Engine:** Mendukung **Sing-box** (`.json`), **Sing-box eBPF** (akselerasi kernel `cgroup + tcx` Zero-NFT), **Mihomo** (`.yaml`), **Xray-core** (`.json` dengan VLESS Reality & XHTTP), dan **Meow** (`.yaml` mesin Rust ultra-ringan kompatibel Mihomo) lengkap dengan pembaruan biner otomatis (*Core Updater*) dan *Unified Real-Time Log Viewer*.
+* **Multi Core Engine (All-in-One XHTTP + eBPF + OneRing v2):** Mendukung **Sing-box** (`.json`), **Mihomo** (`.yaml`), **Xray-core** (`.json`), **Xray-Onering**, dan **Meow** (`.yaml` berbasis Rust) dengan akselerasi kernel `cgroup + tcx` (*Zero-NFT*), transport **XHTTP**, dan injeksi SNI **OneRing v2** lengkap dengan pembaruan biner otomatis (*Core Updater*) serta *Unified Real-Time Log Viewer*.
 * **Multi Network & DNS Mode:** Mendukung mode akselerasi **`eBPF` (`cgroup + tcx` Zero-NFT)**, `TProxy`, `TUN`, `Enhance` (Redirect + TProxy), `Mixed` (Redirect + TUN), dan `Redirect` dengan mode DNS `Redir-Host` maupun `Fake-IP`.
 * **Built-in Config & Subscription Converter:** Mengonversi link `vmess://`, `vless://` (termasuk Reality), `trojan://`, `ss://`, `hysteria2://`, `tuic://`, serta transport `ws`, `grpc`, `httpupgrade`, Base64, dan URL *subscription* menjadi konfigurasi penuh dengan fitur *Custom Tag*, *Custom SNI Wildcard*, serta pemisahan rute **Google** & **Region**.
 * **Two-Way Rule-Set Converter (`.srs` &harr; `.mrs`):** Konversi dua arah antara format biner rule-set Sing-box dan Mihomo langsung dari antarmuka web.
@@ -60,7 +60,7 @@ Unduh file `.ipk` atau `.apk` dari halaman [GitHub Releases](https://github.com)
   ```
 * **Via `apk` (`.apk`):**
   ```sh
-  apk add --allow-untrusted /tmp/xbox-0.1.1-r7_p5-r0.apk
+  apk add --allow-untrusted /tmp/xbox-0.1.1-r8_p7-r0.apk
   ```
 
 Setelah instalasi selesai, buka browser dan akses:

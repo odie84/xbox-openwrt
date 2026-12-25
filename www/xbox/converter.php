@@ -6,7 +6,7 @@ $ini = @file_get_contents('/etc/xbox/setting.ini') ?: '';
 $active_net = 'tproxy';
 if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)) {
   $active_net = strtolower(trim($m[1]));
-  if ($active_net === 'ebpf') $active_net = 'tproxy';
+  // keep ebpf active
 }
 ?>
 <!doctype html>
@@ -49,17 +49,22 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
               </div>
 
               <div class="mb-3">
-                <textarea class="form-control text-monospace conv-code-area" rows="2" ref="rawLinksInput" v-model="rawLinks" placeholder="Tempel link akun (vmess://, vless://, trojan://, ss://, hysteria2://), Base64, URL subscription, atau JSON Sing-box..."></textarea>
+                <textarea class="form-control text-monospace conv-code-area" rows="2" ref="rawLinksInput" v-model="rawLinks" placeholder="Tempel link akun (vmess, vless, trojan, ss, ssr, hysteria/hy2, tuic, anytls, wireguard, socks5, http), Base64, URL sub, atau JSON..."></textarea>
               </div>
 
               <div class="row g-2 mb-3" v-if="!isInputJson">
                 <div class="col-6 col-md-3">
                   <label class="form-label small text-muted mb-1">Target Core</label>
-                  <select class="form-select form-select-sm" v-model="targetCore" @change="onTargetCoreChange">
+                                    <select class="form-select form-select-sm" v-model="targetCore" @change="onTargetCoreChange">
                     <option value="sing-box">Sing-box (.json)</option>
+                    <option value="sing-box-ebpf">Sing-box-ebpf (.json)</option>
+                    <option value="sing-box-onering">Sing-box-onering (.json)</option>
                     <option value="mihomo">Mihomo (.yaml)</option>
+                    <option value="mihomo-ebpf">Mihomo-ebpf (.yaml)</option>
+                    <option value="mihomo-onering">Mihomo-onering (.yaml)</option>
                     <option value="xray">Xray (.json)</option>
-                    <option value="xray-onering">Xray-Onering (.json)</option>
+                    <option value="xray-ebpf">Xray-ebpf (.json)</option>
+                    <option value="xray-onering">Xray-onering (.json)</option>
                     <option value="meow">Meow Rust (.yaml)</option>
                   </select>
                 </div>
@@ -67,11 +72,12 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
                   <label class="form-label small text-muted mb-1">Network Mode</label>
                   <select class="form-select form-select-sm" v-model="networkMode" @change="onNetworkModeChange">
                     <option value="tproxy">TProxy</option>
+                    <option value="ebpf">eBPF (Zero-NFT)</option>
                     <option value="enhance">Enhance</option>
                     <option value="mixed">Mixed</option>
                     <option value="redirect">Redirect</option>
-                    <option value="tun">TUN (Policy)</option>
-                    <option value="tun-auto">TUN (Auto-Route)</option>
+                    <option value="tun" :disabled="targetCore.startsWith('xray')">TUN (Policy)</option>
+                    <option value="tun-auto" :disabled="targetCore.startsWith('xray')">TUN (Auto-Route)</option>
                   </select>
                 </div>
                 <div class="col-6 col-md-3">
@@ -107,12 +113,18 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
                       <input class="form-check-input" type="checkbox" id="customSniSwitch" v-model="enableCustomSni">
                       <label class="form-check-label small text-muted" for="customSniSwitch">Custom SNI / Bug</label>
                     </div>
-                    <div class="form-check form-switch mb-0" title="Mode Wildcard: server = bug, SNI & Host = bug.domain-akun">
-                      <input class="form-check-input" type="checkbox" id="syncSniHostSwitch" v-model="syncSniToHost" :disabled="!enableCustomSni">
-                      <label class="form-check-label small text-muted" for="syncSniHostSwitch">Wildcard</label>
+                    <div class="d-flex align-items-center gap-3">
+                      <div class="form-check form-switch mb-0" title="Mode Wildcard: server = bug, SNI & Host = bug.domain-akun">
+                        <input class="form-check-input" type="checkbox" id="syncSniHostSwitch" v-model="syncSniToHost" @change="syncSniToHost && (enableOnering = false)" :disabled="!enableCustomSni || targetCore.endsWith('-onering')">
+                        <label class="form-check-label small text-muted" for="syncSniHostSwitch">Wildcard</label>
+                      </div>
+                      <div class="form-check form-switch mb-0" title="Mode Xray-Onering: server = bug, SNI = onering:host-asli:bug">
+                        <input class="form-check-input" type="checkbox" id="oneringSwitch" v-model="enableOnering" @change="enableOnering && (syncSniToHost = false)" :disabled="!enableCustomSni">
+                        <label class="form-check-label small text-muted" for="oneringSwitch">Onering</label>
+                      </div>
                     </div>
                   </div>
-                  <input type="text" class="form-control form-control-sm" :class="{ 'border-warning': (targetCore === 'xray-onering' || enableOnering) && !customSniName.trim() }" v-model="customSniName" :disabled="!enableCustomSni" placeholder="Contoh: support.zoom.us">
+                  <input type="text" class="form-control form-control-sm" :class="{ 'border-warning': (targetCore.endsWith('-onering') || enableOnering) && !customSniName.trim() }" v-model="customSniName" :disabled="!enableCustomSni" placeholder="Contoh: support.zoom.us">
                 </div>
               </div>
 
@@ -144,6 +156,9 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="clearAll" :disabled="!rawLinks && !jsonOutput">
                   <i class="fa fa-eraser me-1"></i>Clear
                 </button>
+                <button type="button" class="btn btn-sm btn-outline-info" @click="reverseToLinks" :disabled="isConverting || (!rawLinks.trim() && !jsonOutput.trim())" title="Ekstrak JSON/YAML menjadi link akun (vmess/vless/trojan/ss/hy2/tuic/wg)">
+                  <i class="fa fa-exchange me-1"></i>Reverse to Links
+                </button>
                 <button type="button" class="btn btn-sm btn-primary px-4" @click="convertConfig" :disabled="isConverting || !rawLinks.trim()">
                   <i class="fa fa-magic me-1"></i>{{ isConverting ? 'Processing...' : convertBtnLabel }}
                 </button>
@@ -151,12 +166,12 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
               <div class="row g-2 pt-2 mb-2 align-items-end">
                 <div class="col-md-5">
                   <label class="form-label small fw-semibold mb-1">
-                    <i class="fa fa-folder-open me-1 text-primary"></i>Edit / Hapus Profil ({{ targetCore === 'mihomo' ? 'Mihomo' : (targetCore === 'meow' ? 'Meow (Rust)' : (targetCore === 'xray' ? 'Xray-core' : (targetCore === 'xray-onering' ? 'Xray Onering' : 'Sing-box'))) }})
+                    <i class="fa fa-folder-open me-1 text-primary"></i>Edit / Hapus Profil ({{ targetCore.charAt(0).toUpperCase() + targetCore.slice(1) }})
                   </label>
                   <div class="input-group input-group-sm">
                     <select class="form-select" v-model="selectedExistingProfile" @change="loadProfileToEditor">
                       <option value="" disabled v-if="existingProfiles.length === 0">-- Belum ada profil --</option>
-                      <option v-for="p in existingProfiles" :key="p" :value="p">{{ p }}.{{ (targetCore === 'mihomo' || targetCore === 'meow') ? 'yaml' : 'json' }}</option>
+                      <option v-for="p in existingProfiles" :key="p" :value="p">{{ p }}.{{ (targetCore.startsWith('mihomo') || targetCore === 'meow') ? 'yaml' : 'json' }}</option>
                     </select>
                     <button type="button" class="btn btn-outline-danger" @click="deleteExistingProfile" :disabled="!selectedExistingProfile || selectedExistingProfile === 'default'" title="Hapus profil">
                       <i class="fa fa-trash"></i>
@@ -165,11 +180,11 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
                 </div>
                 <div class="col-md-7">
                   <label class="form-label small fw-semibold mb-1">
-                    <i class="fa fa-save me-1 text-success"></i>Save Directly to {{ targetCore === 'mihomo' ? 'Mihomo' : (targetCore === 'meow' ? 'Meow (Rust)' : (targetCore === 'xray' ? 'Xray-core' : (targetCore === 'xray-onering' ? 'Xray-Onering' : 'Sing-box'))) }} Profile
+                    <i class="fa fa-save me-1 text-success"></i>Save Directly to {{ targetCore.charAt(0).toUpperCase() + targetCore.slice(1) }} Profile
                   </label>
                   <div class="input-group input-group-sm">
                     <input type="text" class="form-control" v-model="profileName" placeholder="Nama profil (contoh: vless-sg)">
-                    <span class="input-group-text">.{{ (targetCore === 'mihomo' || targetCore === 'meow') ? 'yaml' : 'json' }}</span>
+                    <span class="input-group-text">.{{ (targetCore.startsWith('mihomo') || targetCore === 'meow') ? 'yaml' : 'json' }}</span>
                     <button type="button" class="btn btn-success px-3" @click="saveToProfile" :disabled="!jsonOutput">
                       <i class="fa fa-check-circle me-1"></i>Save &amp; Apply
                     </button>
@@ -184,12 +199,15 @@ if (preg_match('/^\s*network_mode\s*=\s*["\']?([^"\'\r\n#]+)["\']?/m', $ini, $m)
     </div>
   </div>
   <?php include("javascript.php"); ?>
-  <script src="js/converter.js?v=<?php echo filemtime(__DIR__ . '/js/converter.js'); ?>"></script>
+  <script>
+    window.XBOX_ACTIVE_NET = <?php echo json_encode($active_net); ?>;
+  </script>
+  <script src="js/converter.js?v=<?php echo @filemtime(__DIR__ . '/js/converter.js') ?: '1'; ?>"></script>
   <script src="lib/ace/ace.js?v=3"></script>
   <script src="lib/ace/mode-yaml.js"></script>
   <script src="lib/ace/mode-json.js"></script>
   <script src="lib/ace/theme-nord_dark.js"></script>
-  <script src="lib/ace/ace-init.js?v=<?php echo filemtime(__DIR__ . '/lib/ace/ace-init.js'); ?>"></script>
+  <script src="lib/ace/ace-init.js?v=<?php echo @filemtime(__DIR__ . '/lib/ace/ace-init.js') ?: '1'; ?>"></script>
 </body>
 
 </html>

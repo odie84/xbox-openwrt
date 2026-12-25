@@ -9,7 +9,9 @@
             {
                 "address": "223.5.5.5",
                 "domains": [
-                    "support.zoom.us"
+                    "ctn1.xmd.my.id",
+                    "bgn1.xmd.my.id",
+                    "lwb1.xmd.my.id"
                 ],
                 "skipFallback": true
             },
@@ -20,7 +22,7 @@
     "inbounds": [
         {
             "tag": "tproxy-in",
-            "port": 9898,
+            "port": 9797,
             "protocol": "dokodemo-door",
             "settings": {
                 "network": "tcp,udp",
@@ -36,7 +38,7 @@
             },
             "streamSettings": {
                 "sockopt": {
-                    "tproxy": "tproxy"
+                    "tproxy": "redirect"
                 }
             }
         },
@@ -49,16 +51,100 @@
                 "port": 53,
                 "network": "tcp,udp"
             }
+        },
+        {
+            "tag": "socks-in",
+            "port": 7890,
+            "listen": "127.0.0.1",
+            "protocol": "socks",
+            "settings": {
+                "auth": "noauth",
+                "udp": true
+            }
         }
     ],
     "outbounds": [
         {
-            "tag": "VLESS-1513010e",
+            "tag": "VLESS-f548ba0e",
             "protocol": "vless",
             "settings": {
                 "vnext": [
                     {
-                        "address": "support.zoom.us",
+                        "address": "ctn1.xmd.my.id",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": "afee5cf6-44cd-4789-9408-c53706796fee",
+                                "encryption": "none"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "streamSettings": {
+                "sockopt": {
+                    "mark": 666
+                },
+                "network": "ws",
+                "wsSettings": {
+                    "path": "/vless-ws",
+                    "host": "ctn1.xmd.my.id"
+                },
+                "security": "tls",
+                "tlsSettings": {
+                    "serverName": "ctn1.xmd.my.id",
+                    "allowInsecure": false,
+                    "fingerprint": "chrome",
+                    "alpn": [
+                        "http/1.1"
+                    ]
+                }
+            }
+        },
+        {
+            "tag": "VLESS-d2a3a6e2",
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "bgn1.xmd.my.id",
+                        "port": 443,
+                        "users": [
+                            {
+                                "id": "86a64b02-709d-444f-b1df-795417c877be",
+                                "encryption": "none"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "streamSettings": {
+                "sockopt": {
+                    "mark": 666
+                },
+                "network": "ws",
+                "wsSettings": {
+                    "path": "/vless-ws",
+                    "host": "bgn1.xmd.my.id"
+                },
+                "security": "tls",
+                "tlsSettings": {
+                    "serverName": "bgn1.xmd.my.id",
+                    "allowInsecure": false,
+                    "fingerprint": "chrome",
+                    "alpn": [
+                        "http/1.1"
+                    ]
+                }
+            }
+        },
+        {
+            "tag": "VLESS-0735fc4a",
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": "lwb1.xmd.my.id",
                         "port": 443,
                         "users": [
                             {
@@ -80,114 +166,12 @@
                 },
                 "security": "tls",
                 "tlsSettings": {
-                    "serverName": "onering:lwb1.xmd.my.id:support.zoom.us",
+                    "serverName": "lwb1.xmd.my.id",
                     "allowInsecure": false,
                     "fingerprint": "chrome",
                     "alpn": [
                         "http/1.1"
                     ]
-                }
-            }
-        },
-        {
-            "tag": "VLESS-5bc00865",
-            "protocol": "vless",
-            "settings": {
-                "vnext": [
-                    {
-                        "address": "support.zoom.us",
-                        "port": 443,
-                        "users": [
-                            {
-                                "id": "58bd7a47-0fdb-4a80-b27f-27aa55e460f4",
-                                "encryption": "none"
-                            }
-                        ]
-                    }
-                ]
-            },
-            "streamSettings": {
-                "sockopt": {
-                    "mark": 666
-                },
-                "network": "httpupgrade",
-                "httpupgradeSettings": {
-                    "path": "/vless-hu",
-                    "host": "lwb1.xmd.my.id"
-                },
-                "security": "tls",
-                "tlsSettings": {
-                    "serverName": "onering:lwb1.xmd.my.id:support.zoom.us",
-                    "allowInsecure": false,
-                    "fingerprint": "chrome"
-                }
-            }
-        },
-        {
-            "tag": "VLESS-20213f14",
-            "protocol": "vless",
-            "settings": {
-                "vnext": [
-                    {
-                        "address": "support.zoom.us",
-                        "port": 443,
-                        "users": [
-                            {
-                                "id": "58bd7a47-0fdb-4a80-b27f-27aa55e460f4",
-                                "encryption": "none"
-                            }
-                        ]
-                    }
-                ]
-            },
-            "streamSettings": {
-                "sockopt": {
-                    "mark": 666
-                },
-                "network": "grpc",
-                "grpcSettings": {
-                    "serviceName": "vless-grpc"
-                },
-                "security": "tls",
-                "tlsSettings": {
-                    "serverName": "onering:lwb1.xmd.my.id:support.zoom.us",
-                    "allowInsecure": false,
-                    "fingerprint": "chrome"
-                }
-            }
-        },
-        {
-            "tag": "VLESS-8f7abdab",
-            "protocol": "vless",
-            "settings": {
-                "vnext": [
-                    {
-                        "address": "support.zoom.us",
-                        "port": 443,
-                        "users": [
-                            {
-                                "id": "58bd7a47-0fdb-4a80-b27f-27aa55e460f4",
-                                "encryption": "none"
-                            }
-                        ]
-                    }
-                ]
-            },
-            "streamSettings": {
-                "sockopt": {
-                    "mark": 666
-                },
-                "network": "xhttp",
-                "xhttpSettings": {
-                    "path": "/vless-xhttp",
-                    "mode": "auto",
-                    "host": "lwb1.xmd.my.id"
-                },
-                "security": "tls",
-                "tlsSettings": {
-                    "serverName": "onering:lwb1.xmd.my.id:support.zoom.us",
-                    "allowInsecure": false,
-                    "fingerprint": "chrome"
                 }
             }
         },
@@ -238,12 +222,6 @@
             },
             {
                 "type": "field",
-                "network": "udp",
-                "port": "443",
-                "outboundTag": "block"
-            },
-            {
-                "type": "field",
                 "domain": [
                     "geosite:category-ads-all",
                     "domain:byteoversea.com",
@@ -276,37 +254,9 @@
             {
                 "type": "field",
                 "domain": [
-                    "geosite:category-games"
+                    "geosite:geolocation-cn"
                 ],
                 "outboundTag": "direct"
-            },
-            {
-                "type": "field",
-                "domain": [
-                    "geosite:google",
-                    "geosite:youtube",
-                    "geosite:openai"
-                ],
-                "outboundTag": "VLESS-5bc00865"
-            },
-            {
-                "type": "field",
-                "domain": [
-                    "domain:id",
-                    "domain:co.id",
-                    "domain:go.id",
-                    "domain:ac.id",
-                    "domain:web.id",
-                    "domain:my.id"
-                ],
-                "outboundTag": "VLESS-8f7abdab"
-            },
-            {
-                "type": "field",
-                "ip": [
-                    "geoip:id"
-                ],
-                "outboundTag": "VLESS-8f7abdab"
             },
             {
                 "type": "field",
@@ -318,24 +268,22 @@
             {
                 "tag": "proxy-balancer",
                 "selector": [
-                    "VLESS-1513010e",
-                    "VLESS-5bc00865",
-                    "VLESS-20213f14",
-                    "VLESS-8f7abdab"
+                    "VLESS-f548ba0e",
+                    "VLESS-d2a3a6e2",
+                    "VLESS-0735fc4a"
                 ],
-                "fallbackTag": "VLESS-1513010e",
                 "strategy": {
                     "type": "leastPing"
-                }
+                },
+                "fallbackTag": "VLESS-f548ba0e"
             }
         ]
     },
     "observatory": {
         "subjectSelector": [
-            "VLESS-1513010e",
-            "VLESS-5bc00865",
-            "VLESS-20213f14",
-            "VLESS-8f7abdab"
+            "VLESS-f548ba0e",
+            "VLESS-d2a3a6e2",
+            "VLESS-0735fc4a"
         ],
         "probeUrl": "http://gstatic.com",
         "probeInterval": "30s"

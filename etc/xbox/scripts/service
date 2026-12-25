@@ -42,11 +42,11 @@ Debug() { _Log "debug" "$1"; }
 Warn()  { _Log "warn"  "$1"; }
 Error() { _Log "error" "$1"; }
 
-[ "${bin_name}" = "sing-box-ebpf" ] && network_mode="ebpf"
+case "${bin_name}" in *-ebpf) network_mode="ebpf" ;; esac
 
 case "${bin_name}" in
-  mihomo|meow)
-    mihomo_config="${box_dir}/${bin_name}/config.yaml"
+  mihomo|mihomo-ebpf|mihomo-onering|meow)
+    mihomo_config="${box_dir}/${bin_name%-*}/config.yaml"
     mihomo_mode=$(awk '!/^ *#/ && /mode: / { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "rule" }' "${mihomo_config}" 2>/dev/null)
     [ -z "${mihomo_enhanced_mode}" ] && mihomo_enhanced_mode=$(awk '!/^ *#/ && /enhanced-mode: / { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END{ if(!found) print "redir-host" }' "${mihomo_config}" 2>/dev/null)
     fake_ip_range=$(awk '!/^ *#/ && /fake-ip-range:/ { gsub(/["'\'']/, "", $2); print $2; found=1; exit } END { if (!found) print "198.18.0.1/16" }' "${mihomo_config}" 2>/dev/null)
@@ -58,11 +58,11 @@ case "${bin_name}" in
         ;;
     esac
     ;;
-  xray|xray-onering)
+  xray|xray-ebpf|xray-onering)
     xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/config.json}"
     mihomo_dns_port=${mihomo_dns_port:-1053}
     ;;
-  sing-box|sing-box-ebpf)
+  sing-box|sing-box-ebpf|sing-box-onering)
     sb_target="${sing_config:-${box_dir:-/etc/xbox}/sing-box/config.json}"
     case "${network_mode}" in
       mixed|tun|tun-auto)
@@ -206,7 +206,6 @@ setup_routing() {
       sysctl -w net.ipv4.conf.default.accept_local=1 >/dev/null
       sysctl -w net.ipv4.conf."${lan_bridge:-br-lan}".accept_local=1 >/dev/null 2>&1 || true
       sysctl -w net.ipv4.conf.lo.accept_local=1 >/dev/null 2>&1 || true
-
       ;;
     redirect)
       cleanup_routing
@@ -218,11 +217,11 @@ setup_routing() {
 
 resolve_fakeip_range() {
   case "${bin_name}" in
-    xray|xray-onering)
+    xray|xray-ebpf|xray-onering)
       fake_ip_range=""
       fake_ip6_range=""
       ;;
-    sing-box|sing-box-ebpf)
+    sing-box|sing-box-ebpf|sing-box-onering)
       _sb_cfg="${sing_config:-/etc/xbox/sing-box/config.json}"
       if grep -q '"fakeip"' "${_sb_cfg}" 2>/dev/null; then
         [ -z "${fake_ip_range}" ] && fake_ip_range=$(awk -F'"' '/"inet4_range"/{print $4; exit}' "${_sb_cfg}" 2>/dev/null)
@@ -230,7 +229,7 @@ resolve_fakeip_range() {
         [ -z "${fake_ip6_range}" ] && fake_ip6_range=$(awk -F'"' '/"inet6_range"/{print $4; exit}' "${_sb_cfg}" 2>/dev/null)
       fi
       ;;
-    mihomo|meow)
+    mihomo|mihomo-ebpf|mihomo-onering|meow)
       _mh_cfg="${mihomo_config:-/etc/xbox/mihomo/config.yaml}"
       [ -z "${fake_ip_range}" ] && fake_ip_range=$(awk '!/^ *#/ && /^[[:space:]]*fake-ip-range:/{gsub(/["'\'']/, "", $2); print $2; exit}' "${_mh_cfg}" 2>/dev/null)
       [ -z "${fake_ip_range}" ] && fake_ip_range="198.18.0.1/16"
@@ -310,13 +309,13 @@ check_bin() {
 
   local version_output
   case "${bin_name}" in
-    mihomo)
+    mihomo|mihomo-ebpf|mihomo-onering)
       version_output=$("${bin_path}" -v 2>/dev/null | awk 'NR==1 {print $1, $2, $3}')
       ;;
     meow)
       version_output=$("${bin_path}" --version 2>/dev/null | head -n1)
       ;;
-    xray|xray-onering)
+    xray|xray-ebpf|xray-onering)
       version_output=$("${bin_path}" version 2>/dev/null | awk 'NR==1 {print $1, $2}')
       ;;
     *)
@@ -340,7 +339,7 @@ run_bin() {
   /etc/xbox/scripts/sync_config.sh
 
   case "${bin_name}" in
-    xray|xray-onering)
+    xray|xray-ebpf|xray-onering)
       xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/config.json}"
       if env XRAY_LOCATION_ASSET="${box_dir}/xray" "${bin_path}" run -test -c "${xray_config}" > "${bin_log}" 2>&1; then
         export XRAY_LOCATION_ASSET="${box_dir}/xray"
@@ -355,7 +354,7 @@ run_bin() {
         exit 1
       fi
       ;;
-    sing-box|sing-box-ebpf)
+    sing-box|sing-box-ebpf|sing-box-onering)
       if "${bin_path}" check -D "${box_dir}/sing-box" -c "${sing_config}" > "${bin_log}" 2>&1; then
         nohup "${bin_path}" run -D "${box_dir}/sing-box" -c "${sing_config}" > "${bin_log}" 2>&1 &
         PID=$!
@@ -368,9 +367,9 @@ run_bin() {
         exit 1
       fi
       ;;
-    mihomo)
-      if "${bin_path}" -t -d "${box_dir}/${bin_name}" -f "${mihomo_config}" > "${bin_log}" 2>&1; then
-        nohup "${bin_path}" -d "${box_dir}/${bin_name}" -f "${mihomo_config}" > "${bin_log}" 2>&1 &
+    mihomo|mihomo-ebpf|mihomo-onering)
+      if "${bin_path}" -t -d "${box_dir}/${bin_name%-*}" -f "${mihomo_config}" > "${bin_log}" 2>&1; then
+        nohup "${bin_path}" -d "${box_dir}/${bin_name%-*}" -f "${mihomo_config}" > "${bin_log}" 2>&1 &
         PID=$!
         printf '%s' "${PID}" > "${box_pid}"
         sleep 0.2
@@ -383,8 +382,8 @@ run_bin() {
       ;;
     meow)
       meow_config="${meow_config:-${box_dir:-/etc/xbox}/meow/${name_meow_config:-config.yaml}}"
-      if "${bin_path}" -t -d "${box_dir}/${bin_name}" -f "${meow_config}" > "${bin_log}" 2>&1; then
-        nohup "${bin_path}" -d "${box_dir}/${bin_name}" -f "${meow_config}" > "${bin_log}" 2>&1 &
+      if "${bin_path}" -t -d "${box_dir}/${bin_name%-*}" -f "${meow_config}" > "${bin_log}" 2>&1; then
+        nohup "${bin_path}" -d "${box_dir}/${bin_name%-*}" -f "${meow_config}" > "${bin_log}" 2>&1 &
         PID=$!
         printf '%s' "${PID}" > "${box_pid}"
         sleep 0.2
@@ -428,7 +427,7 @@ get_dns_mode() {
   fake_ip6_range=""
 
   case "${bin_name}" in
-    mihomo|meow)
+    mihomo|mihomo-ebpf|mihomo-onering|meow)
       local mh_cfg
       if [ "${bin_name}" = "meow" ]; then
         mh_cfg="${meow_config:-${box_dir:-/etc/xbox}/meow/${name_meow_config:-config.yaml}}"
@@ -450,12 +449,12 @@ get_dns_mode() {
         esac
       fi
       ;;
-    xray|xray-onering)
+    xray|xray-ebpf|xray-onering)
       xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/${name_xray_config:-config.json}}"
       mihomo_dns_port=${mihomo_dns_port:-1053}
       dns_mode="redir-host"
       ;;
-    sing-box|sing-box-ebpf)
+    sing-box|sing-box-ebpf|sing-box-onering)
       local target_config="${sing_work_config:-${sing_config:-${box_dir:-/etc/xbox}/sing-box/${name_sing_config:-config.json}}}"
       if [ -f "${target_config}" ]; then
         if busybox grep -Eq '"type"[[:space:]]*:[[:space:]]*"fakeip"|"fakeip"[[:space:]]*:[[:space:]]*\{' "${target_config}" 2>/dev/null; then
@@ -495,7 +494,7 @@ start_proxy() {
   Info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
   case "${bin_name}" in
-    sing-box|mihomo|sing-box-ebpf|xray|meow|xray-onering)
+    sing-box|sing-box-ebpf|sing-box-onering|mihomo|mihomo-ebpf|mihomo-onering|xray|xray-ebpf|xray-onering|meow)
       Info "Starting service"
       ;;
     *)
@@ -581,14 +580,14 @@ box_etc() {
   [ "${mihomo_enhanced_mode}" = "fake-ip" ] && fip4="198.18.0.0/15"
 
   case "${bin_name}" in
-    mihomo|meow)
+    mihomo|mihomo-ebpf|mihomo-onering|meow)
       Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}, mode: rule"
       ;;
-    xray|xray-onering)
+    xray|xray-ebpf|xray-onering)
     xray_config="${xray_config:-${box_dir:-/etc/xbox}/xray/config.json}"
     mihomo_dns_port=${mihomo_dns_port:-1053}
     ;;
-  sing-box|sing-box-ebpf)
+  sing-box|sing-box-ebpf|sing-box-onering)
       Debug "dns-mode: ${mihomo_enhanced_mode:-redir-host}, fake-ip: ${fip4}, DNS port: ${mihomo_dns_port:-1053}, mode: rule"
       ;;
   esac
@@ -656,6 +655,12 @@ cleanup_fw4_tun() {
 }
 
 cleanup_nftables() {
+  if nft list chain inet fw4 accept_to_wan >/dev/null 2>&1; then
+    nft -a list chain inet fw4 accept_to_wan 2>/dev/null | awk '/meta mark 0x0*29a/ {print $NF}' | while read -r handle; do
+      nft delete rule inet fw4 accept_to_wan handle "$handle" 2>/dev/null || true
+    done
+  fi
+
   nft flush table inet x-box 2>/dev/null || true
   nft delete table inet x-box 2>/dev/null || true
   rm -f "${tmp_nft:-/tmp/xbox_atomic.nft}" /tmp/xbox_atomic.nft 2>/dev/null || true

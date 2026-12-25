@@ -2,60 +2,160 @@ bind-address: "*"
 mixed-port: 7890
 tproxy-port: 9898
 redir-port: 9797
-routing-mark: 666
-find-process-mode: off
 allow-lan: true
 mode: rule
-log-level: silent
-external-controller: 0.0.0.0:9090
-external-ui: ui
-secret: "123456"
-external-controller-cors:
-  allow-origins:
-    - "*"
-  allow-private-network: true
-
+log-level: error
+ipv6: false
 unified-delay: true
 tcp-concurrent: true
+geodata-loader: memconservative
+auto-detect-interface: true
+routing-mark: 666
+external-controller: 0.0.0.0:9090
+external-ui: ui
 
 dns:
   enable: true
   listen: 0.0.0.0:1053
+  ipv6: false
   enhanced-mode: redir-host
+  respect-rules: true
   default-nameserver:
     - 1.1.1.1
     - 8.8.8.8
+  proxy-server-nameserver:
+    - tls://1.1.1.1
+    - tls://8.8.8.8
+  direct-nameserver:
+    - "1.1.1.1"
+    - "8.8.8.8"
+  nameserver-policy:
+    "+.lan": "127.0.0.1"
+    "rule-set:ads": rcode://success
+    "+.id,+.co.id,+.go.id,+.ac.id":
+      - "1.1.1.1"
+      - "8.8.8.8"
   nameserver:
-    - "https://cloudflare-dns.com"
-    - "https://dns.google"
+    - "1.1.1.1"
+    - "8.8.8.8"
+
 tun:
   enable: false
   device: tun0
-  stack: lwip
+  stack: gvisor
   inet4-address:
     - 172.19.0.1/30
-  inet6-address:
-    - fdfe:dcba:9876::1/126
+  mtu: 1420
   auto-route: false
+  auto-detect-interface: false
+  dns-hijack:
+    - any:53
+    - tcp://any:53
 
 sniffer:
   enable: true
+  force-dns-mapping: true
   parse-pure-ip: true
+  override-destination: false
   sniff:
     HTTP:
       ports: [80]
+      override-destination: true
     TLS:
       ports: [443, 8443]
     QUIC:
       ports: [443, 8443]
 
-proxies: []
+proxies:
+  - name: "VLESS-b642b036"
+    type: vless
+    server: "support.zoom.us"
+    port: 443
+    uuid: 86a64b02-709d-444f-b1df-795417c877be
+    udp: true
+    tls: true
+    servername: "bgn1.xmd.my.id"
+    skip-cert-verify: true
+    client-fingerprint: chrome
+    network: xhttp
+    xhttp-opts:
+      path: "/vless-xhttp"
+      host: "bgn1.xmd.my.id"
+      mode: "auto"
+  - name: "VLESS-315a7303"
+    type: vless
+    server: "support.zoom.us"
+    port: 443
+    uuid: afee5cf6-44cd-4789-9408-c53706796fee
+    udp: true
+    tls: true
+    servername: "ctn1.xmd.my.id"
+    skip-cert-verify: true
+    client-fingerprint: chrome
+    network: xhttp
+    xhttp-opts:
+      path: "/vless-xhttp"
+      host: "ctn1.xmd.my.id"
+      mode: "auto"
+  - name: "VLESS-fe51b5b3"
+    type: vless
+    server: "support.zoom.us"
+    port: 443
+    uuid: 58bd7a47-0fdb-4a80-b27f-27aa55e460f4
+    udp: true
+    tls: true
+    servername: "lwb1.xmd.my.id"
+    skip-cert-verify: true
+    client-fingerprint: chrome
+    network: xhttp
+    xhttp-opts:
+      path: "/vless-xhttp"
+      host: "lwb1.xmd.my.id"
+      mode: "auto"
 
 proxy-groups:
   - name: "Proxy"
     type: select
     proxies:
-      - DIRECT
+      - "AUTO"
+      - "VLESS-b642b036"
+      - "VLESS-315a7303"
+      - "VLESS-fe51b5b3"
+      - "DIRECT"
+  - name: "Region"
+    type: select
+    proxies:
+      - "Proxy"
+      - "VLESS-b642b036"
+      - "VLESS-315a7303"
+      - "VLESS-fe51b5b3"
+      - "DIRECT"
+  - name: "Google"
+    type: select
+    proxies:
+      - "Proxy"
+      - "VLESS-b642b036"
+      - "VLESS-315a7303"
+      - "VLESS-fe51b5b3"
+      - "DIRECT"
+  - name: "Games"
+    type: select
+    proxies:
+      - "DIRECT"
+      - "Proxy"
+      - "VLESS-b642b036"
+      - "VLESS-315a7303"
+      - "VLESS-fe51b5b3"
+  - name: "AUTO"
+    type: url-test
+    url: http://gstatic.com
+    interval: 300
+    tolerance: 50
+    lazy: false
+    proxies:
+      - "VLESS-b642b036"
+      - "VLESS-315a7303"
+      - "VLESS-fe51b5b3"
 
 rule-providers:
   ads:
@@ -63,6 +163,26 @@ rule-providers:
     behavior: domain
     format: mrs
     path: ./rule_providers/geosite-category-ads-all.mrs
+  ads-regex:
+    type: file
+    behavior: classical
+    format: yaml
+    path: ./rule_providers/geosite-ads-regex.yaml
+  google:
+    type: file
+    behavior: domain
+    format: mrs
+    path: ./rule_providers/geosite-google.mrs
+  youtube:
+    type: file
+    behavior: domain
+    format: mrs
+    path: ./rule_providers/geosite-youtube.mrs
+  openai:
+    type: file
+    behavior: domain
+    format: mrs
+    path: ./rule_providers/geosite-openai.mrs
   indo:
     type: file
     behavior: domain
@@ -75,8 +195,13 @@ rule-providers:
     path: ./rule_providers/geoip-id.mrs
 
 rules:
+  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT
   - RULE-SET,ads,REJECT
-  - RULE-SET,indo,DIRECT
-  - DOMAIN-SUFFIX,id,DIRECT
-  - RULE-SET,geoip-id,DIRECT,no-resolve
+  - RULE-SET,ads-regex,REJECT
+  - RULE-SET,google,Google
+  - RULE-SET,youtube,Google
+  - RULE-SET,openai,Google
+  - RULE-SET,indo,Region
+  - DOMAIN-SUFFIX,id,Region
+  - RULE-SET,geoip-id,Region,no-resolve
   - MATCH,Proxy

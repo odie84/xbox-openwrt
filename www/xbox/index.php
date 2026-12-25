@@ -40,10 +40,10 @@ check_session();
                   </div>
                   <div class="col-6 col-sm-3">
                     <label class="form-label small text-muted mb-1">Network Mode</label>
-                    <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true || Number(config.mode) === 1" required>
+                    <select class="form-select form-select-sm" v-model="config.network_mode" :disabled="status === true || [1, 4, 7].includes(Number(config.mode))" required>
                       <option value="redirect">Redirect</option>
                       <option value="tproxy">TProxy</option>
-                      <option value="ebpf" v-if="Number(config.mode) === 1">eBPF (Zero-NFT)</option>
+                      <option value="ebpf" v-if="[1, 4, 7].includes(Number(config.mode))">eBPF (Zero-NFT)</option>
                       <option value="tun">TUN (Policy)</option>
                       <option value="tun-auto">TUN (Auto-Route)</option>
                       <option value="enhance">Enhance</option>
@@ -52,8 +52,8 @@ check_session();
                   </div>
                   <div class="col-6 col-sm-3">
                     <label class="form-label small text-muted mb-1">DNS Mode</label>
-                    <select class="form-select form-select-sm" v-model="config.dns_mode" :disabled="status === true || Number(config.mode) === 3 || Number(config.mode) === 4" required>
-                      <option value="fake-ip" v-if="Number(config.mode) !== 3 && Number(config.mode) !== 4">Fake-IP</option>
+                    <select class="form-select form-select-sm" v-model="config.dns_mode" :disabled="status === true || [1, 4, 6, 7, 8].includes(Number(config.mode))" required>
+                      <option value="fake-ip" v-if="![1, 4, 6, 7, 8].includes(Number(config.mode))">Fake-IP</option>
                       <option value="redir-host">Redir-Host</option>
                     </select>
                   </div>
@@ -72,7 +72,7 @@ check_session();
                         <input class="form-check-input" type="checkbox" id="swBlockDoh" v-model="sysSwitches.block_doh" @change="saveQuickSwitches" :disabled="status === true">
                         <label class="form-check-label small text-muted" for="swBlockDoh">Block Public DoH</label>
                       </div>
-                      <div class="form-check form-switch mb-0" v-if="Number(config.mode) === 1">
+                      <div class="form-check form-switch mb-0" v-if="[1, 4, 7].includes(Number(config.mode))">
                         <input class="form-check-input" type="checkbox" id="swMhDns" v-model="sysSwitches.mihomo_dns_forward" @change="saveQuickSwitches" :disabled="status === true">
                         <label class="form-check-label small text-muted" for="swMhDns">Mihomo DNS Forward</label>
                       </div>
@@ -139,12 +139,16 @@ check_session();
                 </div>
                 <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
                   <select id="logSelect" class="form-select form-select-sm w-auto" style="min-width: 0; max-width: 62%;">
-                    <option value="runs" selected>Service Log</option>
+                                        <option value="runs" selected>Service Log</option>
                     <option value="sing-box">Sing-box Core</option>
                     <option value="sing-box-ebpf">Sing-box-ebpf Core</option>
+                    <option value="sing-box-onering">Sing-box-onering Core</option>
                     <option value="mihomo">Mihomo Core</option>
+                    <option value="mihomo-ebpf">Mihomo-ebpf Core</option>
+                    <option value="mihomo-onering">Mihomo-onering Core</option>
                     <option value="xray">Xray Core</option>
-                    <option value="xray-onering">Xray-Onering Core</option>
+                    <option value="xray-ebpf">Xray-ebpf Core</option>
+                    <option value="xray-onering">Xray-onering Core</option>
                     <option value="meow">Meow Core</option>
                   </select>
                   <div class="btn-group btn-group-sm flex-shrink-0">

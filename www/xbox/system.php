@@ -37,15 +37,11 @@ check_session();
                       <p class="text-muted small mb-2">Perbarui biner core resmi melalui <code>/tmp</code> tanpa membebani penyimpanan flash.</p>
                       <div class="small mb-3">
                         <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
-                          <span>Sing-box: <strong id="xbVerSb">Mengecek...</strong></span>
+                          <span>Sing-box <small class="text-muted">(eBPF/OR)</small>: <strong id="xbVerSb">Mengecek...</strong></span>
                           <span id="xbLatSb" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
-                          <span>Sing-box eBPF: <strong id="xbVerSbEbpf">Mengecek...</strong></span>
-                          <span id="xbLatSbEbpf" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
-                          <span>Mihomo: <strong id="xbVerMh">Mengecek...</strong></span>
+                          <span>Mihomo <small class="text-muted">(eBPF/OR)</small>: <strong id="xbVerMh">Mengecek...</strong></span>
                           <span id="xbLatMh" class="badge bg-secondary bg-opacity-25 text-reset">Terpasang</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2">
@@ -74,24 +70,19 @@ check_session();
                         </button>
                       </div>
                       <div class="col-6">
-                        <button type="button" id="xbBtnUpdSbEbpf" class="btn btn-outline-warning btn-sm w-100 fw-semibold text-nowrap">
-                          <i class="fa fa-search me-1"></i> Cek SB-eBPF
-                        </button>
-                      </div>
-                      <div class="col-6">
                         <button type="button" id="xbBtnUpdXray" class="btn btn-outline-info btn-sm w-100 fw-semibold text-nowrap">
                           <i class="fa fa-search me-1"></i> Cek Xray
                         </button>
                       </div>
-                      <div class="col-12">
-                        <div class="d-flex gap-2">
+                      <div class="col-6">
                         <button type="button" id="xbBtnUpdMeow" class="btn btn-outline-secondary btn-sm w-100 fw-semibold text-nowrap">
                           <i class="fa fa-search me-1"></i> Cek Meow (Rust)
                         </button>
+                      </div>
+                      <div class="col-12">
                         <button type="button" id="xbBtnUpdOnering" class="btn btn-outline-danger btn-sm w-100 fw-semibold text-nowrap">
                           <i class="fa fa-search me-1"></i> Cek Onering
                         </button>
-                      </div>
                       </div>
                     </div>
                   </div>

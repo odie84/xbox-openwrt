@@ -1,0 +1,328 @@
+{
+  "log": {
+    "level": "panic",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "hosts",
+        "tag": "hosts",
+        "predefined": {
+          "cloudflare-dns.com": [
+            "1.1.1.1",
+            "1.0.0.1",
+            "2606:4700:4700::1111",
+            "2606:4700:4700::1001"
+          ]
+        }
+      },
+      {
+        "type": "https",
+        "tag": "dns-remote",
+        "server": "cloudflare-dns.com",
+        "domain_resolver": "hosts",
+        "detour": "Proxy"
+      },
+      {
+        "type": "udp",
+        "tag": "dns-direct",
+        "server": "223.5.5.5",
+        "routing_mark": 666
+      }
+    ],
+    "rules": [
+      {
+        "domain_suffix": [
+          ".lan"
+        ],
+        "action": "route",
+        "server": "dns-direct"
+      },
+      {
+        "rule_set": [
+          "geosite-id"
+        ],
+        "action": "route",
+        "server": "dns-direct"
+      }
+    ],
+    "final": "dns-remote",
+    "strategy": "ipv4_only"
+  },
+  "inbounds": [
+    {
+      "type": "tproxy",
+      "tag": "tproxy-in",
+      "listen": "::",
+      "listen_port": 9898
+    },
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 7890
+    },
+    {
+      "type": "direct",
+      "tag": "dns-in",
+      "listen": "::",
+      "listen_port": 1053
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "Proxy",
+      "outbounds": [
+        "AUTO",
+        "VLESS-9abdd218",
+        "VLESS-a0828a4e",
+        "VLESS-bd6ce512",
+        "direct"
+      ],
+      "default": "AUTO"
+    },
+    {
+      "type": "selector",
+      "tag": "Region",
+      "outbounds": [
+        "Proxy",
+        "VLESS-9abdd218",
+        "VLESS-a0828a4e",
+        "VLESS-bd6ce512",
+        "direct"
+      ],
+      "default": "VLESS-bd6ce512"
+    },
+    {
+      "type": "selector",
+      "tag": "Google",
+      "outbounds": [
+        "Proxy",
+        "VLESS-9abdd218",
+        "VLESS-a0828a4e",
+        "VLESS-bd6ce512",
+        "direct"
+      ],
+      "default": "VLESS-a0828a4e"
+    },
+    {
+      "type": "selector",
+      "tag": "Games",
+      "outbounds": [
+        "direct",
+        "Proxy",
+        "VLESS-9abdd218",
+        "VLESS-a0828a4e",
+        "VLESS-bd6ce512"
+      ],
+      "default": "direct"
+    },
+    {
+      "type": "urltest",
+      "tag": "AUTO",
+      "outbounds": [
+        "VLESS-9abdd218",
+        "VLESS-a0828a4e",
+        "VLESS-bd6ce512"
+      ],
+      "url": "http://gstatic.com",
+      "interval": "3m"
+    },
+    {
+      "type": "vless",
+      "tag": "VLESS-9abdd218",
+      "server": "support.zoom.us",
+      "server_port": 443,
+      "uuid": "86a64b02-709d-444f-b1df-795417c877be",
+      "tls": {
+        "enabled": true,
+        "server_name": "onering:bgn1.xmd.my.id:support.zoom.us",
+        "insecure": false,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/vless-ws",
+        "headers": {
+          "Host": "bgn1.xmd.my.id"
+        }
+      },
+      "routing_mark": 666,
+      "domain_resolver": "dns-direct"
+    },
+    {
+      "type": "vless",
+      "tag": "VLESS-a0828a4e",
+      "server": "support.zoom.us",
+      "server_port": 443,
+      "uuid": "afee5cf6-44cd-4789-9408-c53706796fee",
+      "tls": {
+        "enabled": true,
+        "server_name": "onering:ctn1.xmd.my.id:support.zoom.us",
+        "insecure": false,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/vless-ws",
+        "headers": {
+          "Host": "ctn1.xmd.my.id"
+        }
+      },
+      "routing_mark": 666,
+      "domain_resolver": "dns-direct"
+    },
+    {
+      "type": "vless",
+      "tag": "VLESS-bd6ce512",
+      "server": "support.zoom.us",
+      "server_port": 443,
+      "uuid": "58bd7a47-0fdb-4a80-b27f-27aa55e460f4",
+      "tls": {
+        "enabled": true,
+        "server_name": "onering:lwb1.xmd.my.id:support.zoom.us",
+        "insecure": false,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
+        "alpn": [
+          "http/1.1"
+        ]
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/vless-ws",
+        "headers": {
+          "Host": "lwb1.xmd.my.id"
+        }
+      },
+      "routing_mark": 666,
+      "domain_resolver": "dns-direct"
+    },
+    {
+      "type": "direct",
+      "tag": "direct",
+      "routing_mark": 666
+    }
+  ],
+  "route": {
+    "final": "Proxy",
+    "auto_detect_interface": true,
+    "default_mark": 666,
+    "default_domain_resolver": "dns-direct",
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "port": 53
+          },
+          {
+            "protocol": "dns"
+          }
+        ],
+        "action": "hijack-dns"
+      },
+      {
+        "protocol": "quic",
+        "action": "reject"
+      },
+      {
+        "rule_set": [
+          "geosite-ads"
+        ],
+        "action": "reject"
+      },
+      {
+        "action": "route",
+        "ip_is_private": true,
+        "outbound": "direct"
+      },
+      {
+        "rule_set": [
+          "geosite-google",
+          "geosite-youtube",
+          "geosite-openai"
+        ],
+        "action": "route",
+        "outbound": "Google"
+      },
+      {
+        "rule_set": [
+          "geosite-id",
+          "geoip-id"
+        ],
+        "action": "route",
+        "outbound": "Region"
+      }
+    ],
+    "rule_set": [
+      {
+        "tag": "geosite-ads",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-category-ads-all.srs"
+      },
+      {
+        "tag": "geosite-google",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-google.srs"
+      },
+      {
+        "tag": "geosite-youtube",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-youtube.srs"
+      },
+      {
+        "tag": "geosite-openai",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-openai.srs"
+      },
+      {
+        "tag": "geosite-id",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geosite-rule-indo.srs"
+      },
+      {
+        "tag": "geoip-id",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/xbox/sing-box/rules/geoip-geoid.srs"
+      }
+    ]
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "0.0.0.0:9090",
+      "external_ui": "ui",
+      "default_mode": "rule"
+    },
+    "cache_file": {
+      "enabled": true,
+      "store_fakeip": false
+    }
+  }
+}

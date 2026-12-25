@@ -107,12 +107,16 @@ function is_socks_ready()
 }
 
 $modes_map = [
-  0 => ['bin' => 'sing-box',      'ext' => 'json', 'dir' => 'sing-box', 'file' => 'config.json'],
-  1 => ['bin' => 'sing-box-ebpf', 'ext' => 'json', 'dir' => 'sing-box', 'file' => 'config.json'],
-  2 => ['bin' => 'mihomo',        'ext' => 'yaml', 'dir' => 'mihomo',   'file' => 'config.yaml'],
-  3 => ['bin' => 'xray',          'ext' => 'json', 'dir' => 'xray',     'file' => 'config.json'],
-  4 => ['bin' => 'xray-onering',  'ext' => 'json', 'dir' => 'xray',     'file' => 'config.json'],
-  5 => ['bin' => 'meow',          'ext' => 'yaml', 'dir' => 'meow',     'file' => 'config.yaml'],
+  0 => ['bin' => 'sing-box',         'ext' => 'json', 'dir' => 'sing-box', 'file' => 'config.json'],
+  1 => ['bin' => 'sing-box-ebpf',    'ext' => 'json', 'dir' => 'sing-box', 'file' => 'config.json'],
+  2 => ['bin' => 'sing-box-onering', 'ext' => 'json', 'dir' => 'sing-box', 'file' => 'config.json'],
+  3 => ['bin' => 'mihomo',           'ext' => 'yaml', 'dir' => 'mihomo',   'file' => 'config.yaml'],
+  4 => ['bin' => 'mihomo-ebpf',      'ext' => 'yaml', 'dir' => 'mihomo',   'file' => 'config.yaml'],
+  5 => ['bin' => 'mihomo-onering',   'ext' => 'yaml', 'dir' => 'mihomo',   'file' => 'config.yaml'],
+  6 => ['bin' => 'xray',             'ext' => 'json', 'dir' => 'xray',     'file' => 'config.json'],
+  7 => ['bin' => 'xray-ebpf',        'ext' => 'json', 'dir' => 'xray',     'file' => 'config.json'],
+  8 => ['bin' => 'xray-onering',     'ext' => 'json', 'dir' => 'xray',     'file' => 'config.json'],
+  9 => ['bin' => 'meow',             'ext' => 'yaml', 'dir' => 'meow',     'file' => 'config.yaml'],
 ];
 
 $cur_bin = get_setting('bin_name', $settings) ?: 'sing-box';
@@ -162,7 +166,6 @@ switch ($action) {
         'mihomo_dns_forward' => $mdns_en,
         'block_doh' => $doh_blk,
         'dns_resolver' => false,
-        'ping_loop' => false,
         'profile' => $prof_data
       ],
       'system' => ['memory_cleaner' => false]
@@ -181,10 +184,11 @@ switch ($action) {
     set_setting('ipv6', !empty($d['ipv6']) ? 'true' : 'false', $settings);
     set_setting('mihomo_dns_forward', !empty($d['mihomo_dns_forward']) ? 'enable' : 'disable', $settings);
     set_setting('block_doh', !empty($d['block_doh']) ? 'true' : 'false', $settings);
+    if (!empty($d['dns_mode']) && in_array($d['dns_mode'], ['redir-host', 'fake-ip'], true)) {
+      set_setting('mihomo_enhanced_mode', $d['dns_mode'], $settings);
+    }
 
-    $syncScript = file_exists('/etc/xbox/scripts/sync-config.sh')
-      ? '/etc/xbox/scripts/sync-config.sh'
-      : '/etc/xbox/scripts/sync_config.sh';
+    $syncScript = '/etc/xbox/scripts/sync_config.sh';
     if (file_exists($syncScript)) {
       @exec("PATH={$sys_path} " . escapeshellcmd($syncScript) . ' </dev/null >/dev/null 2>&1');
     }
@@ -228,7 +232,15 @@ switch ($action) {
       $mIdx = intval($input['mode'] ?? 0);
       $corePaths = [
         0 => "$box_dir/sing-box/config.json",
-        1 => "$box_dir/mihomo/config.yaml",
+        1 => "$box_dir/sing-box/config.json",
+        2 => "$box_dir/sing-box/config.json",
+        3 => "$box_dir/mihomo/config.yaml",
+        4 => "$box_dir/mihomo/config.yaml",
+        5 => "$box_dir/mihomo/config.yaml",
+        6 => "$box_dir/xray/config.json",
+        7 => "$box_dir/xray/config.json",
+        8 => "$box_dir/xray/config.json",
+        9 => "$box_dir/meow/config.yaml",
       ];
       $dst = $corePaths[$mIdx] ?? "$box_dir/sing-box/config.json";
       @mkdir(dirname($dst), 0755, true);
@@ -261,8 +273,9 @@ switch ($action) {
     if (!is_dir(dirname($dst))) mkdir(dirname($dst), 0755, true);
     file_put_contents($dst, $content, LOCK_EX);
     set_setting('profile_' . $info['bin'], $prof, $settings);
-    if (file_exists('/etc/xbox/scripts/sync_config.sh')) {
-      @exec("PATH={$sys_path} /etc/xbox/scripts/sync_config.sh </dev/null >/dev/null 2>&1");
+    $syncScript = '/etc/xbox/scripts/sync_config.sh';
+    if (file_exists($syncScript)) {
+      @exec("PATH={$sys_path} " . escapeshellcmd($syncScript) . ' </dev/null >/dev/null 2>&1');
     }
     json_out($prof);
     break;
@@ -300,9 +313,7 @@ switch ($action) {
       }
     }
 
-    $syncScript = file_exists('/etc/xbox/scripts/sync-config.sh')
-      ? '/etc/xbox/scripts/sync-config.sh'
-      : '/etc/xbox/scripts/sync_config.sh';
+    $syncScript = '/etc/xbox/scripts/sync_config.sh';
     if (file_exists($syncScript)) {
       @exec("PATH={$sys_path} " . escapeshellcmd($syncScript) . ' </dev/null >/dev/null 2>&1');
     }
@@ -336,6 +347,7 @@ switch ($action) {
     break;
 
   case 'get_dashboard_info':
+    if (session_status() === PHP_SESSION_ACTIVE) { @session_write_close(); }
     $pid = '';
     foreach ($modes_map as $m) {
       $pf = "$box_dir/run/{$m['bin']}.pid";
@@ -387,12 +399,12 @@ switch ($action) {
     $mh_cfg_name = get_setting('name_mihomo_config', $settings) ?: 'config.yaml';
     $mw_cfg_name = get_setting('name_meow_config', $settings) ?: 'config.yaml';
 
-    if (in_array($cur_bin, ['xray', 'xray-onering'], true)) {
+    if (in_array($cur_bin, ['xray', 'xray-ebpf', 'xray-onering'], true)) {
       $dns_mode = 'Redir-Host';
-    } elseif (in_array($cur_bin, ['sing-box', 'sing-box-ebpf'], true) && file_exists("$box_dir/sing-box/$sb_cfg_name")) {
+    } elseif (in_array($cur_bin, ['sing-box', 'sing-box-ebpf', 'sing-box-onering'], true) && file_exists("$box_dir/sing-box/$sb_cfg_name")) {
       $sb_raw = file_get_contents("$box_dir/sing-box/$sb_cfg_name");
       $dns_mode = preg_match('/"type"\s*:\s*"fakeip"|"fakeip"\s*:\s*\{/', $sb_raw) ? 'Fake-IP' : 'Redir-Host';
-    } elseif (in_array($cur_bin, ['mihomo', 'meow'], true)) {
+    } elseif (in_array($cur_bin, ['mihomo', 'mihomo-ebpf', 'mihomo-onering', 'meow'], true)) {
       $target_yaml = ($cur_bin === 'meow') ? "$box_dir/meow/$mw_cfg_name" : "$box_dir/mihomo/$mh_cfg_name";
       if (file_exists($target_yaml)) {
         $mh_raw = file_get_contents($target_yaml);
@@ -433,11 +445,22 @@ switch ($action) {
     if (session_status() === PHP_SESSION_ACTIVE) {
       @session_write_close();
     }
-    $has_curl = is_executable('/usr/bin/curl');
-    $proxy_opt = is_socks_ready() ? ' -x socks5h://127.0.0.1:7890' : '';
-    $get_url = function ($url) use ($has_curl, $proxy_opt) {
+    $socksUp   = is_socks_ready();
+    $cacheFile = '/tmp/xbox_ip_cache_' . ($socksUp ? 'proxy' : 'direct') . '.json';
+    $force     = !empty($input['force']);
+
+    if (!$force && file_exists($cacheFile) && (time() - filemtime($cacheFile)) < 20) {
+      $cached = json_decode(@file_get_contents($cacheFile) ?: '', true);
+      if (!empty($cached['ip']) && $cached['ip'] !== '-') {
+        json_out($cached);
+      }
+    }
+
+    $has_curl  = is_executable('/usr/bin/curl');
+    $proxy_opt = $socksUp ? ' -x socks5h://127.0.0.1:7890' : '';
+    $get_url   = function ($url) use ($has_curl, $proxy_opt) {
       if ($has_curl) {
-        return shell_exec('/usr/bin/curl -4 -s -L -k --no-keepalive -A "Mozilla/5.0" --connect-timeout 1.5 --max-time 2.5' . $proxy_opt . ' ' . escapeshellarg($url) . ' 2>/dev/null');
+        return shell_exec('/usr/bin/curl -4 -s -L -k --no-keepalive -A "Mozilla/5.0" --connect-timeout 1.2 --max-time 2.2' . $proxy_opt . ' ' . escapeshellarg($url) . ' 2>/dev/null');
       }
       return shell_exec('uclient-fetch -4 -q --no-check-certificate -T 2 -O - ' . escapeshellarg($url) . ' 2>/dev/null');
     };
@@ -449,62 +472,58 @@ switch ($action) {
     $full_country = function ($c) {
       $c = trim((string)$c);
       $map = [
-        'ID' => 'Indonesia',
-        'SG' => 'Singapore',
-        'US' => 'United States',
-        'JP' => 'Japan',
-        'HK' => 'Hong Kong',
-        'MY' => 'Malaysia',
-        'AU' => 'Australia',
-        'DE' => 'Germany',
-        'NL' => 'Netherlands',
-        'GB' => 'United Kingdom',
-        'UK' => 'United Kingdom',
-        'KR' => 'South Korea',
-        'TW' => 'Taiwan',
-        'TH' => 'Thailand',
-        'VN' => 'Vietnam',
-        'PH' => 'Philippines',
-        'IN' => 'India',
-        'FR' => 'France',
-        'CA' => 'Canada'
+        'ID' => 'Indonesia', 'SG' => 'Singapore', 'US' => 'United States',
+        'JP' => 'Japan', 'HK' => 'Hong Kong', 'MY' => 'Malaysia',
+        'AU' => 'Australia', 'DE' => 'Germany', 'NL' => 'Netherlands',
+        'GB' => 'United Kingdom', 'UK' => 'United Kingdom', 'KR' => 'South Korea',
+        'TW' => 'Taiwan', 'TH' => 'Thailand', 'VN' => 'Vietnam',
+        'PH' => 'Philippines', 'IN' => 'India', 'FR' => 'France', 'CA' => 'Canada'
       ];
       $up = strtoupper($c);
       return isset($map[$up]) ? $map[$up] : $c;
     };
 
-    // 1. Prioritaskan ipinfo.io (Anycast super cepat)
-    $u1 = 'https://' . 'ipinfo.io/json';
-    $d1 = json_decode($get_url($u1) ?? '', true);
+    $saveAndOut = function ($res) use ($cacheFile) {
+      @file_put_contents($cacheFile, json_encode($res), LOCK_EX);
+      json_out($res);
+    };
+
+    // 1. ipinfo.io (Anycast cepat & mendukung HTTPS)
+    $d1 = json_decode($get_url('https://ipinfo.io/json') ?? '', true);
     if (!empty($d1['ip'])) {
-      json_out([
-        'ip' => $d1['ip'],
+      $saveAndOut([
+        'ip'      => $d1['ip'],
         'country' => $full_country($d1['country'] ?? ''),
-        'isp' => $clean_isp($d1['org'] ?? '-')
+        'isp'     => $clean_isp($d1['org'] ?? '-')
       ]);
     }
 
-    // 2. Cadangan pertama: api.ip.sb
-    $u2 = 'https://' . 'api.ip.sb/geoip';
-    $d2 = json_decode($get_url($u2) ?? '', true);
+    // 2. api.ip.sb
+    $d2 = json_decode($get_url('https://ip.sb/geoip') ?? '', true);
     if (!empty($d2['ip'])) {
-      json_out([
-        'ip' => $d2['ip'],
+      $saveAndOut([
+        'ip'      => $d2['ip'],
         'country' => $full_country($d2['country'] ?? ''),
-        'isp' => $clean_isp($d2['isp'] ?? $d2['organization'] ?? '-')
+        'isp'     => $clean_isp($d2['isp'] ?? $d2['organization'] ?? '-')
       ]);
     }
 
-    // 3. Cadangan kedua: ip-api.com
-    $u3 = 'http://' . 'https://ip-api.com';
-    $d3 = json_decode($get_url($u3) ?? '', true);
-    //if (!empty($d3['query'])) {
+    // 3. ip-api.com
+    $d3 = json_decode($get_url('http://ip-api.com/json') ?? '', true);
     if (!empty($d3['query']) && ($d3['status'] ?? '') === 'success') {
-      json_out([
-        'ip' => $d3['query'],
+      $saveAndOut([
+        'ip'      => $d3['query'],
         'country' => $full_country($d3['country'] ?? ''),
-        'isp' => $clean_isp($d3['isp'] ?? $d3['org'] ?? '-')
+        'isp'     => $clean_isp($d3['isp'] ?? $d3['org'] ?? '-')
       ]);
+    }
+
+    // Cadangan terakhir: gunakan cache lama jika semua endpoint sempat timeout sesaat
+    if (file_exists($cacheFile)) {
+      $stale = json_decode(@file_get_contents($cacheFile) ?: '', true);
+      if (!empty($stale['ip']) && $stale['ip'] !== '-') {
+        json_out($stale);
+      }
     }
 
     json_out(['ip' => '-', 'country' => '', 'isp' => '-']);
@@ -571,8 +590,9 @@ switch ($action) {
     }
     shell_exec('tar -xzf ' . escapeshellarg($tmp_up) . ' -C /etc 2>/dev/null');
     @unlink($tmp_up);
-    if (file_exists('/etc/xbox/scripts/sync_config.sh')) {
-      @exec("PATH={$sys_path} /etc/xbox/scripts/sync_config.sh </dev/null >/dev/null 2>&1");
+    $syncScript = '/etc/xbox/scripts/sync_config.sh';
+    if (file_exists($syncScript)) {
+      @exec("PATH={$sys_path} " . escapeshellcmd($syncScript) . ' </dev/null >/dev/null 2>&1');
     }
     json_out('Konfigurasi berhasil dipulihkan!');
     break;
@@ -582,7 +602,7 @@ switch ($action) {
     if (strpos($url, 'ssconf://') === 0) {
       $url = 'https://' . substr($url, 9);
     }
-    if (strpos($url, 'https://google.com') !== false) {
+    if (strpos($url, 'google.com') !== false) {
       if (preg_match('/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/', $url, $m)) {
         $url = 'https://google.com' . $m[1];
       }
@@ -609,7 +629,7 @@ switch ($action) {
 
   case 'get_sb_template':
     $inCoreTpl = $input['core'] ?? 'sing-box';
-    $core = in_array($inCoreTpl, ['mihomo', 'xray', 'meow'], true) ? $inCoreTpl : 'sing-box';
+    $core = ($inCoreTpl === 'xray-onering') ? 'xray' : (in_array($inCoreTpl, ['mihomo', 'xray', 'meow'], true) ? $inCoreTpl : 'sing-box');
     $ext = in_array($core, ['mihomo', 'meow'], true) ? 'yaml' : 'json';
     $tpl_dir = '/etc/xbox/profiles/' . $core . '/template';
     @mkdir($tpl_dir, 0755, true);
@@ -753,12 +773,20 @@ switch ($action) {
       return '';
     };
     json_out([
-      'singbox'      => $fetchTag('SagerNet/sing-box'),
-      'mihomo'       => $fetchTag('MetaCubeX/mihomo'),
-      'singbox_ebpf' => $fetchTag('reF1nd/sing-box-releases'),
+      'singbox'      => (function () use ($ghCurlOpt, $fetchTag) {
+        $j = json_decode(shell_exec('/usr/bin/curl' . $ghCurlOpt . '-4 -kfsSL --http1.1 --connect-timeout 5 --max-time 10 -A "X-box-OpenWrt" "https://api.github.' . 'com/repos/odie84/sing-box-ebpf-onering/releases/tags/latest-cores" 2>/dev/null') ?: '', true);
+        if (preg_match('/(v?[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?)/', ($j['name'] ?? '') . ' ' . ($j['body'] ?? ''), $m)) return 'v' . ltrim($m[1], 'v');
+        return $fetchTag('SagerNet/sing-box');
+      })(),
+      'mihomo'       => (function () use ($ghCurlOpt, $fetchTag) {
+        $j = json_decode(shell_exec('/usr/bin/curl' . $ghCurlOpt . '-4 -kfsSL --http1.1 --connect-timeout 5 --max-time 10 -A "X-box-OpenWrt" "https://api.github.' . 'com/repos/odie84/mihomo-ebpf-onering/releases/tags/latest-cores" 2>/dev/null') ?: '', true);
+        if (preg_match('/(v?[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?)/', ($j['name'] ?? '') . ' ' . ($j['body'] ?? ''), $m)) return 'v' . ltrim($m[1], 'v');
+        return $fetchTag('MetaCubeX/mihomo');
+      })(),
+      'singbox_ebpf' => '',
       'xray'         => $fetchTag('XTLS/Xray-core'),
       'meow'         => preg_replace('/^vowrt-v/i', 'v', $fetchTag('mrFrok/meow-openwrt')),
-      'xray_onering' => (function() use ($ghCurlOpt) {
+      'xray_onering' => (function () use ($ghCurlOpt) {
         $c = json_decode(shell_exec('/usr/bin/curl' . $ghCurlOpt . '-4 -kfsSL --http1.1 --connect-timeout 5 --max-time 10 -A "X-box-OpenWrt" "https://api.github.' . 'com/repos/dharak36/xray-onering/commits?path=xray.linux.arm64.64bit&per_page=1" 2>/dev/null') ?: '', true);
         if (!empty($c[0]['commit']['message']) && preg_match('/(v?[0-9]+\.[0-9]+\.[0-9]+)/', $c[0]['commit']['message'], $m)) return 'v' . ltrim($m[1], 'v');
         return !empty($c[0]['sha']) ? 'rev-' . substr($c[0]['sha'], 0, 7) : '';
@@ -801,13 +829,12 @@ switch ($action) {
     });
 
     if ($target === 'sing-box' || $target === 'sing-box-ebpf') {
-      $ghRepo = ($target === 'sing-box-ebpf') ? 'reF1nd/sing-box-releases' : 'SagerNet/sing-box';
-      $uMusl = $verNum ? 'https://github.' . "com/{$ghRepo}/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}-musl.tar.gz" : '';
-      $uPure = $verNum ? 'https://github.' . "com/{$ghRepo}/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}-purego.tar.gz" : '';
-      $uStd  = $verNum ? 'https://github.' . "com/{$ghRepo}/releases/download/{$vTag}/sing-box-{$verNum}-{$plat}.tar.gz" : '';
-      $cmd = '(curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uMusl) . ' -o ' . $tmpDir . '/pkg.tgz || curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uPure) . ' -o ' . $tmpDir . '/pkg.tgz || curl' . $ghCurlOpt . '-kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uStd) . ' -o ' . $tmpDir . '/pkg.tgz)'
-        . ' && tar -xzf ' . $tmpDir . '/pkg.tgz -C ' . $tmpDir
-        . ' && find ' . $tmpDir . ' -type f -name sing-box | head -n1 | while read b; do chmod +x "$b" && "$b" version >/dev/null 2>&1 && mv -f "$b" /etc/xbox/bin/' . $target . '; done';
+      $uSb = 'https://github.' . "com/odie84/sing-box-ebpf-onering/releases/download/latest-cores/sing-box-ebpf-onering-{$plat}";
+      $cmd = 'curl' . $ghCurlOpt . '-4 -kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uSb) . ' -o ' . $tmpDir . '/sing-box'
+        . ' && chmod +x ' . $tmpDir . '/sing-box && ' . $tmpDir . '/sing-box version >/dev/null 2>&1'
+        . ' && mv -f ' . $tmpDir . '/sing-box /etc/xbox/bin/sing-box'
+        . ' && ln -sf /etc/xbox/bin/sing-box /etc/xbox/bin/sing-box-ebpf'
+        . ' && ln -sf /etc/xbox/bin/sing-box /etc/xbox/bin/sing-box-onering';
     } elseif ($target === 'xray') {
       $xrayMap = [
         'aarch64' => 'Xray-linux-arm64-v8a.zip',
@@ -843,8 +870,6 @@ switch ($action) {
         . 'curl' . $ghCurlOpt . '-4 -kfsSL --http1.1 -m 180 -A OpenWrt-Updater ' . escapeshellarg($uOr) . ' -o ' . $tmpDir . '/xray-onering'
         . ' && chmod +x ' . $tmpDir . '/xray-onering && ' . $tmpDir . '/xray-onering version >/dev/null 2>&1'
         . ' && ([ -f /etc/xbox/bin/xray-onering ] && cp -f /etc/xbox/bin/xray-onering /etc/xbox/bin/xray-onering.bak || true) && mv -f ' . $tmpDir . '/xray-onering /etc/xbox/bin/xray-onering';
-      $cApi = json_decode(shell_exec('/usr/bin/curl' . $ghCurlOpt . '-4 -kfsSL --http1.1 -m 8 -A "X-box-OpenWrt" "https://api.github.' . 'com/repos/dharak36/xray-onering/commits?path=' . $orAsset . '&per_page=1" 2>/dev/null') ?: '', true);
-      if (!empty($cApi[0]['sha'])) { @mkdir('/etc/xbox/run/state', 0755, true); file_put_contents('/etc/xbox/run/state/onering.rev', 'rev-' . substr($cApi[0]['sha'], 0, 7)); }
     } elseif ($target === 'meow') {
       $meowArchMap = [
         'aarch64' => 'aarch64',
@@ -872,18 +897,23 @@ switch ($action) {
         . ' && chmod +x ' . $tmpDir . '/usr/bin/meow && ' . $tmpDir . '/usr/bin/meow --version >/dev/null 2>&1'
         . ' && mv -f ' . $tmpDir . '/usr/bin/meow /etc/xbox/bin/meow';
     } else {
-      $u1 = 'https://github.' . "com/MetaCubeX/mihomo/releases/download/{$vTag}/mihomo-{$plat}-{$vTag}.gz";
+      $uMh = 'https://github.' . "com/odie84/mihomo-ebpf-onering/releases/download/latest-cores/mihomo-ebpf-onering-{$plat}";
       $cmd = "export PATH={$sys_path}; "
-        . 'curl' . $ghCurlOpt . '-4 -kfsSL -m 120 -A OpenWrt-Updater ' . escapeshellarg($u1) . ' -o ' . $tmpDir . '/pkg.gz'
-        . ' && gzip -dc ' . $tmpDir . '/pkg.gz > ' . $tmpDir . '/mihomo'
-        . ' && chmod +x ' . $tmpDir . '/mihomo && ' . $tmpDir . '/mihomo -v >/dev/null 2>&1 && mv -f ' . $tmpDir . '/mihomo /etc/xbox/bin/mihomo';
+        . 'curl' . $ghCurlOpt . '-4 -kfsSL -m 180 -A OpenWrt-Updater ' . escapeshellarg($uMh) . ' -o ' . $tmpDir . '/mihomo'
+        . ' && chmod +x ' . $tmpDir . '/mihomo && ' . $tmpDir . '/mihomo -v >/dev/null 2>&1'
+        . ' && mv -f ' . $tmpDir . '/mihomo /etc/xbox/bin/mihomo'
+        . ' && ln -sf /etc/xbox/bin/mihomo /etc/xbox/bin/mihomo-ebpf'
+        . ' && ln -sf /etc/xbox/bin/mihomo /etc/xbox/bin/mihomo-onering';
     }
     exec($cmd . ' 2>&1', $out, $rc);
     shell_exec('rm -rf ' . escapeshellarg($tmpDir));
     if ($rc === 0 && is_executable('/etc/xbox/bin/' . $target)) {
       if ($target === 'xray-onering') {
-      $cApi = json_decode(shell_exec('/usr/bin/curl' . $ghCurlOpt . '-4 -kfsSL --http1.1 -m 8 -A "X-box-OpenWrt" "https://api.github.' . 'com/repos/dharak36/xray-onering/commits?path=' . $orAsset . '&per_page=1" 2>/dev/null') ?: '', true);
-      if (!empty($cApi[0]['sha'])) { @mkdir('/etc/xbox/run/state', 0755, true); file_put_contents('/etc/xbox/run/state/onering.rev', 'rev-' . substr($cApi[0]['sha'], 0, 7)); }
+        $cApi = json_decode(shell_exec('/usr/bin/curl' . $ghCurlOpt . '-4 -kfsSL --http1.1 -m 8 -A "X-box-OpenWrt" "https://api.github.' . 'com/repos/dharak36/xray-onering/commits?path=' . $orAsset . '&per_page=1" 2>/dev/null') ?: '', true);
+        if (!empty($cApi[0]['sha'])) {
+          @mkdir('/etc/xbox/run/state', 0755, true);
+          file_put_contents('/etc/xbox/run/state/onering.rev', 'rev-' . substr($cApi[0]['sha'], 0, 7));
+        }
       }
       $vFlag = in_array($target, ['sing-box', 'sing-box-ebpf', 'xray', 'xray-onering'], true) ? ' version' : ($target === 'meow' ? ' --version' : ' -v');
       $newV = trim(shell_exec('/etc/xbox/bin/' . $target . $vFlag . ' 2>&1') ?: '');

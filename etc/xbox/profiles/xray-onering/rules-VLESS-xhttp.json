@@ -1,0 +1,320 @@
+{
+  "log": {
+    "loglevel": "none"
+  },
+  "dns": {
+    "tag": "dns-internal",
+    "queryStrategy": "UseIPv4",
+    "servers": [
+      {
+        "address": "223.5.5.5",
+        "domains": [
+          "support.zoom.us"
+        ],
+        "skipFallback": true
+      },
+      "1.1.1.1",
+      "8.8.8.8"
+    ]
+  },
+  "inbounds": [
+    {
+      "tag": "tproxy-in",
+      "port": 9898,
+      "protocol": "dokodemo-door",
+      "settings": {
+        "network": "tcp,udp",
+        "followRedirect": true
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      },
+      "streamSettings": {
+        "sockopt": {
+          "tproxy": "tproxy"
+        }
+      }
+    },
+    {
+      "tag": "dns-in",
+      "port": 1053,
+      "protocol": "dokodemo-door",
+      "settings": {
+        "address": "1.1.1.1",
+        "port": 53,
+        "network": "tcp,udp"
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "VLESS-ab05c6db",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "support.zoom.us",
+            "port": 443,
+            "users": [
+              {
+                "id": "86a64b02-709d-444f-b1df-795417c877be",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "sockopt": {
+          "mark": 666
+        },
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "/vless-xhttp",
+          "mode": "auto",
+          "host": "bgn1.xmd.my.id",
+          "extra": {
+            "scMaxEachPostBytes": 1000000,
+            "scMaxConcurrentPosts": 100,
+            "scMinPostsIntervalMs": 30,
+            "xPaddingBytes": "100-1000",
+            "noGRPCHeader": false
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "onering:bgn1.xmd.my.id:support.zoom.us",
+          "allowInsecure": false,
+          "fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "tag": "VLESS-24156599",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "support.zoom.us",
+            "port": 443,
+            "users": [
+              {
+                "id": "afee5cf6-44cd-4789-9408-c53706796fee",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "sockopt": {
+          "mark": 666
+        },
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "/vless-xhttp",
+          "mode": "auto",
+          "host": "ctn1.xmd.my.id",
+          "extra": {
+            "scMaxEachPostBytes": 1000000,
+            "scMaxConcurrentPosts": 100,
+            "scMinPostsIntervalMs": 30,
+            "xPaddingBytes": "100-1000",
+            "noGRPCHeader": false
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "onering:ctn1.xmd.my.id:support.zoom.us",
+          "allowInsecure": false,
+          "fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "tag": "VLESS-cdb8984d",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "support.zoom.us",
+            "port": 443,
+            "users": [
+              {
+                "id": "58bd7a47-0fdb-4a80-b27f-27aa55e460f4",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "sockopt": {
+          "mark": 666
+        },
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "/vless-xhttp",
+          "mode": "auto",
+          "host": "lwb1.xmd.my.id",
+          "extra": {
+            "scMaxEachPostBytes": 1000000,
+            "scMaxConcurrentPosts": 100,
+            "scMinPostsIntervalMs": 30,
+            "xPaddingBytes": "100-1000",
+            "noGRPCHeader": false
+          }
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "onering:lwb1.xmd.my.id:support.zoom.us",
+          "allowInsecure": false,
+          "fingerprint": "chrome"
+        }
+      }
+    },
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "streamSettings": {
+        "sockopt": {
+          "mark": 666
+        }
+      }
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    },
+    {
+      "tag": "dns-out",
+      "protocol": "dns"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns-in"
+        ],
+        "outboundTag": "dns-out"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns-internal"
+        ],
+        "ip": [
+          "223.5.5.5"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns-internal"
+        ],
+        "balancerTag": "proxy-balancer"
+      },
+      {
+        "type": "field",
+        "network": "udp",
+        "port": "443",
+        "outboundTag": "block"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "geosite:category-ads-all",
+          "domain:byteoversea.com",
+          "domain:yahoo.com",
+          "domain:getsentry.com",
+          "domain:sentry.io",
+          "domain:yandex.ru",
+          "domain:yandex.net",
+          "domain:miui.com",
+          "domain:doubleclick.net",
+          "domain:googlesyndication.com",
+          "domain:googleadservices.com",
+          "domain:hotjar.com",
+          "domain:clarity.ms",
+          "domain:taboola.com",
+          "domain:outbrain.com",
+          "domain:scorecardresearch.com",
+          "domain:criteo.com"
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "geoip:private"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "geosite:google",
+          "geosite:youtube",
+          "geosite:openai"
+        ],
+        "outboundTag": "VLESS-24156599"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "domain:id",
+          "domain:co.id",
+          "domain:go.id",
+          "domain:ac.id",
+          "domain:web.id",
+          "domain:my.id"
+        ],
+        "outboundTag": "VLESS-cdb8984d"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "geoip:id"
+        ],
+        "outboundTag": "VLESS-cdb8984d"
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "balancerTag": "proxy-balancer"
+      }
+    ],
+    "balancers": [
+      {
+        "tag": "proxy-balancer",
+        "selector": [
+          "VLESS-ab05c6db",
+          "VLESS-24156599",
+          "VLESS-cdb8984d"
+        ],
+        "fallbackTag": "VLESS-ab05c6db",
+        "strategy": {
+          "type": "leastPing"
+        }
+      }
+    ]
+  },
+  "observatory": {
+    "subjectSelector": [
+      "VLESS-ab05c6db",
+      "VLESS-24156599",
+      "VLESS-cdb8984d"
+    ],
+    "probeUrl": "http://gstatic.com",
+    "probeInterval": "30s"
+  }
+}

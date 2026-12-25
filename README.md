@@ -30,14 +30,14 @@
 
 ## Cara Instalasi
 
-### 1. Otomatis via Skrip (Direkomendasikan — Dependensi Terpasang Otomatis)
+### 1. Otomatis via Skrip (Direkomendasikan untuk OpenWrt 24.10+ `apk` maupun 23.05 `opkg`)
 Jalankan perintah berikut melalui terminal SSH router OpenWrt Anda:
 
 ```sh
 wget -O /tmp/install.sh https://raw.githubusercontent.com/odie84/xbox-openwrt/main/install.sh && sh /tmp/install.sh
 ```
 
-### 2. Manual via Paket `.ipk` (OpenWrt 23.05 ke bawah) atau `.apk` (OpenWrt 24.10+)
+### 2. Manual via Paket `.ipk` (Khusus OpenWrt 23.05 ke bawah / `opkg`)
 
 #### A. Pasang Paket Dependensi Wajib Terlebih Dahulu
 Sebelum memasang file `.ipk` atau `.apk` secara manual, pastikan paket pendukung berikut sudah terpasang di router:
